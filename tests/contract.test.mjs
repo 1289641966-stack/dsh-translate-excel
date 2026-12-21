@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFile, stat } from 'node:fs/promises'
+import path from 'node:path'
+import vm from 'node:vm'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const read = name => readFile(path.join(root, name), 'utf8')
+
+test('bundle manifest, metadata and icon satisfy the DSH plugin contract', async () => {
+  const manifest = JSON.parse(await read('package.json'))
+  assert.equal(manifest.name, '@local/dsh-translate-excel')
+  assert.equal(manifest.private, true)
+  assert.equal(manifest.type, 'module')
+  assert.equal(manifest.engines.dsh, '^0.3.0-rc.3')
+  assert.equal(manifest.exports['.'], './index.js')
+  assert.equal(manifest.exports['./client'], './client.js')
+  assert.equal(manifest.exports['./icon'], './icon.svg')
+  assert.equal(manifest.exports['./locale/*.json'], './locale/*.json')
+  assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
+  assert.equal(manifest.dsh.client.platform, 'web')
+  assert.equal(manifest.dsh.client.immediately, true)
+  for (const dependency of ['@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-layout', '@deepseek-ai/dsh-client-ui-sidebar', '@deepseek-ai/dsh-client-ui-slots']) {
+    assert.ok(manifest.dsh.client.inject.includes(dependency), dependency)
+  }
+  const covered = file => manifest.files.some(pattern => pattern === file
+    || (pattern === 'lib/*.js' && /^lib\/[^/]+\.js$/.test(file))
+    || (pattern === 'locale/*.json' && /^locale\/[^/]+\.json$/.test(file)))
+  for (const file of ['index.js', 'client.js', 'cordis.patch.yml', 'locale/en.json', 'locale/zh.json', 'icon.svg', 'README.md', 'lib/workbook.js', 'lib/translation.js', 'lib/errors.js']) {
+    assert.ok(covered(file), file)
+    assert.ok((await stat(path.join(root, file))).isFile(), file)
+  }
+  for (const locale of ['en', 'zh']) {
+    const metadata = JSON.parse(await read(`locale/${locale}.json`))
+    assert.equal(typeof metadata.meta.title, 'string')
+    assert.ok(metadata.meta.title.length > 3)
+    assert.ok(metadata.meta.description.length > 80)
+    assert.equal('detail' in metadata.meta, false, 'README fallback is intentional')
+  }
+  const icon = await read('icon.svg')
+  const iconBytes = Buffer.byteLength(icon)
+  assert.ok(iconBytes > 200 && iconBytes < 256 * 1024)
+  assert.match(icon, /<svg[^>]*width="36"[^>]*height="36"[^>]*viewBox="0 0 36 36"/)
+  assert.doesNotMatch(icon, /<script|<style|<image|<foreignObject|<text|onload=|onclick=/i)
+  const patch = await read('cordis.patch.yml')
+  assert.match(patch, /insert:/)
+  assert.match(patch, /id: translate-excel/)
+  assert.match(patch, /name: '@local\/dsh-translate-excel'/)
+  assert.match(patch, /workbook: '\.\.\/英语词汇表\.xlsx'/)
+})
+
+test('client module registers the left entry, main page, and both UI locales', async () => {
+  const source = await read('client.js')
+  let registration
+  vm.runInNewContext(source, { window: { __ModuleLoader__: { load(value) { registration = value } } } })
+  assert.equal(registration.id, '@local/dsh-translate-excel')
+  const ReactStub = { createElement() {}, useState() {}, useEffect() {}, useRef() {}, useCallback() {}, useMemo() {}, useReducer() {} }
+  const plugin = registration.factory(id => { if (id === 'react') return ReactStub; throw new Error(`unexpected require ${id}`) })
+  assert.deepEqual([...plugin.inject], ['slots', 'locale'])
+  const registrations = []
+  const cleanups = []
+  const dictionaries = {}
+  const ctx = {
+    effect(factory) { const dispose = factory(); cleanups.push(dispose); return dispose },
+    locale: {
+      register(namespace, locale, dictionary) { dictionaries[locale] = dictionary; return () => {} },
+      bind() { return key => dictionaries.zh[key] ?? key },
+      getLocale() { return { active: 'zh' } },
+      subscribe() { return () => {} },
+    },
+    slots: {
+      inject(key, callback) { return callback() },
+      register(options, component) { registrations.push({ options, component }); return () => {} },
+    },
+  }
+  plugin.apply(ctx)
+  assert.deepEqual(Object.keys(dictionaries).sort(), ['en', 'zh'])
+  assert.deepEqual(Object.keys(dictionaries.zh).sort(), Object.keys(dictionaries.en).sort())
+  for (const code of ['EMPTY_INPUT', 'INPUT_TOO_LONG', 'UNSUPPORTED_LANGUAGE', 'WORKBOOK_MISSING', 'WORKBOOK_INVALID',
+    'WORKBOOK_READ_FAILED', 'WORKBOOK_WRITE_FAILED', 'WORKBOOK_CHANGED', 'MODEL_UNAVAILABLE', 'MODEL_TIMEOUT', 'MODEL_FAILED',
+    'MODEL_BAD_OUTPUT', 'MODEL_TRUNCATED', 'NETWORK_ERROR', 'REQUEST_CANCELLED', 'PLUGIN_DISPOSED', 'INTERNAL', 'UNKNOWN']) {
+    assert.equal(typeof dictionaries.zh['error.' + code], 'string', 'zh error.' + code)
+    assert.equal(typeof dictionaries.en['error.' + code], 'string', 'en error.' + code)
+  }
+  const sidebar = registrations.find(item => item.options.name === 'sidebar.panellist')
+  const main = registrations.find(item => item.options.name === 'main')
+  assert.equal(sidebar.options.id, 'translate-excel')
+  assert.equal(sidebar.options.order, 5)
+  assert.equal(sidebar.options.label(), '翻译')
+  assert.equal(main.options.key, 'translate-excel')
+  assert.equal(typeof sidebar.component, 'function')
+  assert.equal(typeof main.component, 'function')
+  for (const dispose of cleanups) if (typeof dispose === 'function') dispose()
+})
+
+test('client source keeps styling on DSH theme tokens and avoids Harness UI package imports', async () => {
+  const source = await read('client.js')
+  assert.doesNotMatch(source, /@deepseek-ai\/dsh-client-ui-primitives|@deepseek-ai\/dsh-client-ui-slots/)
+  assert.doesNotMatch(source, /<iframe|document\.body|dangerouslySetInnerHTML/)
+  const cssMatch = /const CSS = `([\s\S]*?)`\n/.exec(source)
+  assert.ok(cssMatch)
+  const css = cssMatch[1]
+  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/i, 'no literal colors in page CSS')
+  assert.doesNotMatch(css, /\brgba?\(/, 'no literal RGB colors in page CSS')
+  const allowed = new Set([
+    'bg-base', 'bg-layer-1', 'bg-layer-2', 'bg-overlay', 'border-l1', 'border-l2', 'brand-primary',
+    'label-primary', 'label-secondary', 'state-error-primary', 'state-idle-primary', 'state-success-primary',
+    'state-warn-primary', 'specific-sidebar-fill',
+  ])
+  for (const match of css.matchAll(/var\(--dsw-alias-([a-z0-9-]+)\)/g)) assert.ok(allowed.has(match[1]), match[0])
+  assert.match(css, /@media \(max-width:520px\)/)
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)/)
+})

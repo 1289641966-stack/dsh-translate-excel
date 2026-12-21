@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Translation and Excel vocabulary",
+    "description": "Open 翻译 from the left sidebar to translate between Chinese and English and record the English vocabulary in Excel. Chinese input is translated into English; English input is translated into Simplified Chinese. Each success appends new single-word entries to the 词汇 sheet and phrases or compounds to the 短语 sheet of 英语词汇表.xlsx, or increments 出现次数 for an existing entry, while preserving the workbook's other sheets, styles, filters and tables. Translation uses the current default DSH model, sends the input to that model's provider, and is separate from your ordinary chat sessions. Conversation history is stored in the DSH data directory. If the workbook is open with a write lock in Excel, the save fails visibly and should be retried after closing it."
+  }
+}

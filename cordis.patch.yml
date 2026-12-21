@@ -1,0 +1,7 @@
+- insert:
+    - id: translate-excel
+      name: '@local/dsh-translate-excel'
+      config:
+        workbook: '../英语词汇表.xlsx'
+        maxTextChars: 6000
+        historyLimit: 80

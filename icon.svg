@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <defs>
+    <linearGradient id="translateExcelBack" x1="5" y1="5" x2="24" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#35b8a9"/>
+      <stop offset="1" stop-color="#168b88"/>
+    </linearGradient>
+    <linearGradient id="translateExcelFront" x1="14" y1="14" x2="32" y2="31" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3d7be8"/>
+      <stop offset="1" stop-color="#2454bd"/>
+    </linearGradient>
+  </defs>
+  <rect x="4.5" y="4.5" width="19" height="15" rx="5" fill="url(#translateExcelBack)"/>
+  <path d="M8.6 17.4 8.6 23.6 14.8 18.5Z" fill="#209c95"/>
+  <path d="M31.5 26.8 31.5 32 25.9 28.5Z" fill="#2d62d5"/>
+  <rect x="12.5" y="13.6" width="19.5" height="15.4" rx="5" fill="url(#translateExcelFront)" stroke="#ffffff" stroke-width="1.4"/>
+  <path d="M18.2 19.2H27.7M24.9 16.4 27.8 19.2 24.9 22M27.5 23.6H18M20.8 20.8 17.9 23.6 20.8 26.4" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

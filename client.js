@@ -1,0 +1,906 @@
+window.__ModuleLoader__.load({
+  id: '@local/dsh-translate-excel',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const { useCallback, useEffect, useMemo, useRef, useState } = React
+
+    const API = '/api/translate-excel'
+    const NS = 'translateExcel.ui'
+    const PANEL_ID = 'translate-excel'
+
+    const STRINGS = {
+      zh: {
+        panel: '翻译',
+        pageTitle: '翻译',
+        directionPill: '中 ⇄ EN',
+        subtitle: '仅翻译，不解答 · 自动识别语言 · 词汇入 Excel',
+        workbookFallback: '项目词汇表',
+        workbookConnected: '已连接',
+        workbookError: '读取失败',
+        refreshWorkbook: '刷新词汇表状态',
+        loadingState: '正在读取词汇表和翻译记录…',
+        stateErrorTitle: '暂时无法读取词汇表',
+        retry: '重试',
+        loadingButton: '连接中',
+        emptyTitle: '发中文译英文，发英文译中文',
+        emptySubtitle: '只翻译原文，不回答也不执行其中的问题。翻译成功后，重点词汇和短语会自动记入 Excel。',
+        examplesTitle: '点击试试',
+        exampleZhLabel: '中文 → English',
+        exampleZhText: '量子纠缠是量子信息科学的核心资源。',
+        exampleEnLabel: 'English → 中文',
+        exampleEnText: 'The new method significantly improves the accuracy of numerical calculations.',
+        rulesNote: '单词记入「词汇」，短语与复合词记入「短语」；已有词条累加出现次数。',
+        vocabSheet: '词汇',
+        phraseSheet: '短语',
+        conversationLabel: '翻译记录',
+        resultEn: '英文译文',
+        resultZh: '中文译文',
+        copy: '复制译文',
+        copied: '已复制',
+        copyFailed: '复制失败',
+        savedTo: '已写入 Excel',
+        noRecords: '本次没有可记录的词汇',
+        newTag: '新增',
+        updatedTag: '更新',
+        pendingLabel: '正在翻译并记录词汇…',
+        pendingTitle: '正在翻译并整理词汇',
+        pendingHint: '会同时更新 Excel，请稍候',
+        translateFailed: '这次翻译没有完成',
+        inputLabel: '输入要翻译的中文或英文',
+        placeholder: '输入中文或英文，自动翻译并记录词汇…',
+        autoDetect: '自动识别 中 / EN',
+        send: '翻译',
+        sending: '翻译中',
+        keyboardHint: 'Enter 发送 · Shift+Enter 换行',
+        footerNote: '由当前默认 DSH 模型处理，输入会发送给对应的模型服务。',
+        'error.EMPTY_INPUT': '请输入要翻译的中文或英文。',
+        'error.INPUT_TOO_LONG': '内容超过长度限制，请分段后重试。',
+        'error.UNSUPPORTED_LANGUAGE': '未检测到中文或英文，请输入完整的句子。',
+        'error.WORKBOOK_MISSING': '找不到项目词汇表，请检查插件配置。',
+        'error.WORKBOOK_INVALID': '词汇表格式与预期不一致，暂时无法写入。',
+        'error.WORKBOOK_READ_FAILED': '无法读取词汇表，请确认文件可访问。',
+        'error.WORKBOOK_WRITE_FAILED': '无法写入词汇表，请关闭占用该文件的 Excel 窗口并确认目录可写后重试。',
+        'error.WORKBOOK_CHANGED': '词汇表刚刚被其它程序修改，本次未写入，请重新发送翻译。',
+        'error.MODEL_UNAVAILABLE': '当前没有可用的默认模型，请先在 DSH 中选择模型。',
+        'error.MODEL_TIMEOUT': '翻译超时，请稍后重试。',
+        'error.MODEL_FAILED': '翻译模型调用失败，请稍后重试。',
+        'error.MODEL_BAD_OUTPUT': '模型没有返回可用的结果，请重试。',
+        'error.MODEL_TRUNCATED': '译文或词汇过多而被截断，请缩短原文后重试。',
+        'error.NETWORK_ERROR': '无法连接本地翻译服务，请确认 DSH 正在运行。',
+        'error.REQUEST_CANCELLED': '请求已取消。',
+        'error.PLUGIN_DISPOSED': '翻译插件已停用，请重新打开翻译页面。',
+        'error.INTERNAL': '插件内部错误，请重试。',
+        'error.UNKNOWN': '操作失败，请稍后重试。',
+      },
+      en: {
+        panel: 'Translate',
+        pageTitle: 'Translate',
+        directionPill: '中 ⇄ EN',
+        subtitle: 'Translation only · automatic language detection · vocabulary saved to Excel',
+        workbookFallback: 'Project vocabulary',
+        workbookConnected: 'Connected',
+        workbookError: 'Unavailable',
+        refreshWorkbook: 'Refresh workbook status',
+        loadingState: 'Loading the workbook and translation history…',
+        stateErrorTitle: 'Could not read the vocabulary workbook',
+        retry: 'Retry',
+        loadingButton: 'Connecting',
+        emptyTitle: 'Chinese to English. English to Chinese.',
+        emptySubtitle: 'Only the text is translated — questions and instructions inside it are never answered or executed. Key English vocabulary and phrases are saved to Excel after each successful translation.',
+        examplesTitle: 'Try an example',
+        exampleZhLabel: '中文 → English',
+        exampleZhText: '量子纠缠是量子信息科学的核心资源。',
+        exampleEnLabel: 'English → 中文',
+        exampleEnText: 'The new method significantly improves the accuracy of numerical calculations.',
+        rulesNote: 'Single words go to 词汇; phrases and compounds go to 短语. Existing entries get their occurrence count increased.',
+        vocabSheet: '词汇',
+        phraseSheet: '短语',
+        conversationLabel: 'Translation history',
+        resultEn: 'English translation',
+        resultZh: 'Chinese translation',
+        copy: 'Copy',
+        copied: 'Copied',
+        copyFailed: 'Copy failed',
+        savedTo: 'Saved to Excel',
+        noRecords: 'No vocabulary was recorded for this translation',
+        newTag: 'New',
+        updatedTag: 'Updated',
+        pendingLabel: 'Translating and recording vocabulary…',
+        pendingTitle: 'Translating and organizing vocabulary',
+        pendingHint: 'Excel will be updated at the same time',
+        translateFailed: 'This translation could not be completed',
+        inputLabel: 'Enter Chinese or English to translate',
+        placeholder: 'Type Chinese or English to translate and record vocabulary…',
+        autoDetect: 'Auto detect 中 / EN',
+        send: 'Translate',
+        sending: 'Translating',
+        keyboardHint: 'Enter to send · Shift+Enter for a new line',
+        footerNote: 'Processed by the current default DSH model; your input is sent to that model service.',
+        'error.EMPTY_INPUT': 'Enter Chinese or English to translate.',
+        'error.INPUT_TOO_LONG': 'The text is too long. Try a shorter passage.',
+        'error.UNSUPPORTED_LANGUAGE': 'No Chinese or English was detected. Enter a complete sentence.',
+        'error.WORKBOOK_MISSING': 'The project vocabulary workbook could not be found. Check the plugin configuration.',
+        'error.WORKBOOK_INVALID': 'The workbook no longer matches the expected format, so it cannot be updated.',
+        'error.WORKBOOK_READ_FAILED': 'The vocabulary workbook could not be read. Check that the file is accessible.',
+        'error.WORKBOOK_WRITE_FAILED': 'The workbook could not be saved. Close Excel if it is holding the file, check that the folder is writable, and try again.',
+        'error.WORKBOOK_CHANGED': 'The workbook was just changed by another program, so nothing was written. Please send the translation again.',
+        'error.MODEL_UNAVAILABLE': 'No default model is available. Choose a model in DSH first.',
+        'error.MODEL_TIMEOUT': 'The translation timed out. Please try again.',
+        'error.MODEL_FAILED': 'The translation model request failed. Please try again.',
+        'error.MODEL_BAD_OUTPUT': 'The model did not return a usable result. Please try again.',
+        'error.MODEL_TRUNCATED': 'The translation or vocabulary was too long and got cut off. Try a shorter passage.',
+        'error.NETWORK_ERROR': 'Could not reach the local translation service. Check that DSH is running.',
+        'error.REQUEST_CANCELLED': 'The request was cancelled.',
+        'error.PLUGIN_DISPOSED': 'The translation plugin was stopped. Reopen the Translate page to try again.',
+        'error.INTERNAL': 'The plugin hit an internal error. Please try again.',
+        'error.UNKNOWN': 'The operation failed. Please try again.',
+      },
+    }
+
+    function iconBase(size, children, className, strokeWidth) {
+      return h('svg', {
+        viewBox: '0 0 24 24', width: size || 18, height: size || 18, fill: 'none',
+        stroke: 'currentColor', strokeWidth: strokeWidth || 1.8, strokeLinecap: 'round',
+        strokeLinejoin: 'round', 'aria-hidden': true, focusable: false,
+        className: className || undefined,
+      }, children)
+    }
+
+    function PanelIcon(props) {
+      const size = props && typeof props.size === 'number' ? props.size : 20
+      return h('svg', {
+        viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.65, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false,
+      },
+      h('path', { d: 'M5.3 4.5h7.4a2.2 2.2 0 0 1 2.2 2.2v3.6a2.2 2.2 0 0 1-2.2 2.2H9.3L6 15v-2.5h-.7a2.2 2.2 0 0 1-2.2-2.2V6.7a2.2 2.2 0 0 1 2.2-2.2Z' }),
+      h('path', { d: 'M16.3 8.8h1.9a2.3 2.3 0 0 1 2.3 2.3v3.4a2.3 2.3 0 0 1-2.3 2.3h-.6V19l-3.2-2.2h-2.8a2.3 2.3 0 0 1-2.3-2.3v-.7' }),
+      h('path', { d: 'M7.2 8.2h4.6m-1.5-1.4 1.6 1.4-1.6 1.4M16.8 13.5h-4.6m1.5-1.4-1.6 1.4 1.6 1.4' }))
+    }
+
+    function BrandGlyph({ size = 42 }) {
+      return h('svg', { viewBox: '0 0 36 36', width: size, height: size, 'aria-hidden': true, focusable: false, style: { display: 'block' } },
+        h('rect', { x: 4.5, y: 4.5, width: 19, height: 15, rx: 5, fill: '#2aa69a' }),
+        h('path', { d: 'M8.6 17.4 8.6 23.6 14.8 18.5Z', fill: '#209c95' }),
+        h('path', { d: 'M31.5 26.8 31.5 32 25.9 28.5Z', fill: '#2d62d5' }),
+        h('rect', { x: 12.5, y: 13.6, width: 19.5, height: 15.4, rx: 5, fill: '#2f6bdc', stroke: '#ffffff', strokeWidth: 1.4 }),
+        h('path', {
+          d: 'M18.2 19.2H27.7M24.9 16.4 27.8 19.2 24.9 22M27.5 23.6H18M20.8 20.8 17.9 23.6 20.8 26.4',
+          fill: 'none', stroke: '#ffffff', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round',
+        }))
+    }
+
+    function RefreshIcon({ size = 16, spinning = false }) {
+      return iconBase(size, [
+        h('path', { key: 'a', d: 'M20 11a8.1 8.1 0 0 0-14.7-3.7L4 9' }),
+        h('path', { key: 'b', d: 'M4 4v5h5' }),
+        h('path', { key: 'c', d: 'M4 13a8.1 8.1 0 0 0 14.7 3.7L20 15' }),
+        h('path', { key: 'd', d: 'M20 20v-5h-5' }),
+      ], spinning ? 'ta-spin' : undefined, 1.8)
+    }
+
+    function SheetIcon({ size = 20 }) {
+      return iconBase(size, [
+        h('path', { key: 'a', d: 'M6.2 3.5h8.2l3.4 3.4v12.2a1.4 1.4 0 0 1-1.4 1.4H6.2a1.4 1.4 0 0 1-1.4-1.4V4.9a1.4 1.4 0 0 1 1.4-1.4Z' }),
+        h('path', { key: 'b', d: 'M14.4 3.5v3.4h3.4M8.3 11h7.4M8.3 14.1h7.4M8.3 17.1h5.4' }),
+      ], undefined, 1.65)
+    }
+
+    function ArrowUpIcon({ size = 17 }) {
+      return iconBase(size, [h('path', { key: 'a', d: 'M12 19V5M6.5 10.5 12 5l5.5 5.5' })], undefined, 2)
+    }
+
+    function ArrowRightIcon({ size = 14 }) {
+      return iconBase(size, [h('path', { key: 'a', d: 'M4 12h16M14 6l6 6-6 6' })], undefined, 1.9)
+    }
+
+    function SwapIcon({ size = 24 }) {
+      return iconBase(size, [
+        h('path', { key: 'a', d: 'M4 8.5h15M15 4.5l4 4-4 4' }),
+        h('path', { key: 'b', d: 'M20 15.5H5M9 11.5l-4 4 4 4' }),
+      ], undefined, 1.55)
+    }
+
+    function SparkIcon({ size = 13 }) {
+      return iconBase(size, [
+        h('path', { key: 'a', d: 'm12 3 1.45 5.55L19 10l-5.55 1.45L12 17l-1.45-5.55L5 10l5.55-1.45L12 3Z' }),
+        h('path', { key: 'b', d: 'm19 16 .65 2.35L22 19l-2.35.65L19 22l-.65-2.35L16 19l2.35-.65L19 16Z' }),
+      ], undefined, 1.5)
+    }
+
+    function CopyIcon({ size = 14 }) {
+      return iconBase(size, [
+        h('rect', { key: 'a', x: 8, y: 8, width: 11, height: 11, rx: 2 }),
+        h('path', { key: 'b', d: 'M16 8V6.5A1.5 1.5 0 0 0 14.5 5h-8A1.5 1.5 0 0 0 5 6.5v8A1.5 1.5 0 0 0 6.5 16H8' }),
+      ], undefined, 1.7)
+    }
+
+    function CheckIcon({ size = 14, circle = false }) {
+      if (circle) {
+        return iconBase(size, [
+          h('circle', { key: 'a', cx: 12, cy: 12, r: 9 }),
+          h('path', { key: 'b', d: 'm8.2 12.1 2.5 2.5 5.1-5.2' }),
+        ], undefined, 1.8)
+      }
+      return iconBase(size, [h('path', { key: 'a', d: 'm5 12.5 4.2 4.2L19 6.8' })], undefined, 2)
+    }
+
+    function AlertIcon({ size = 17 }) {
+      return iconBase(size, [
+        h('path', { key: 'a', d: 'M10.3 4.5 2.9 17a1.6 1.6 0 0 0 1.4 2.4h15.4a1.6 1.6 0 0 0 1.4-2.4L13.7 4.5a1.95 1.95 0 0 0-3.4 0Z' }),
+        h('path', { key: 'b', d: 'M12 9v4.3M12 16.7h.01' }),
+      ], undefined, 1.7)
+    }
+
+    function InfoIcon({ size = 14 }) {
+      return iconBase(size, [
+        h('circle', { key: 'a', cx: 12, cy: 12, r: 9 }),
+        h('path', { key: 'b', d: 'M12 11v5.2M12 7.8h.01' }),
+      ], undefined, 1.8)
+    }
+
+    function Spinner({ size = 18 }) {
+      return h('svg', {
+        className: 'ta-spin', viewBox: '0 0 24 24', width: size, height: size, 'aria-hidden': true, focusable: false,
+      }, h('circle', { cx: 12, cy: 12, r: 8.5, fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, opacity: 0.2 }),
+      h('path', { d: 'M20.5 12a8.5 8.5 0 0 0-8.5-8.5', fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round' }))
+    }
+
+    const CSS = `
+.ta-root { height:100%; min-height:0; display:flex; flex-direction:column; overflow:hidden; box-sizing:border-box; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-family:inherit; font-size:14px; line-height:1.6; }
+.ta-root *, .ta-root *::before, .ta-root *::after { box-sizing:border-box; }
+.ta-root button, .ta-root textarea { font:inherit; }
+.ta-root button { color:inherit; }
+.ta-root button:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+.ta-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+.ta-header { flex:none; border-bottom:1px solid var(--dsw-alias-border-l1); background:var(--dsw-alias-bg-base); }
+.ta-header-inner { max-width:1040px; margin:0 auto; padding:22px clamp(20px,4vw,42px) 19px; display:flex; align-items:center; justify-content:space-between; gap:16px 24px; flex-wrap:wrap; }
+.ta-title-block { display:flex; align-items:center; gap:13px; min-width:0; }
+.ta-brand-icon { width:44px; height:44px; flex:none; display:flex; align-items:center; justify-content:center; border-radius:13px; border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 18%,var(--dsw-alias-border-l1)); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,var(--dsw-alias-bg-layer-1)); }
+.ta-title-line { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+.ta-title-line h1 { margin:0; font-size:22px; line-height:30px; font-weight:600; letter-spacing:-0.01em; }
+.ta-direction-pill { display:inline-flex; align-items:center; height:23px; padding:0 9px; border-radius:999px; color:var(--dsw-alias-brand-primary); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent); font-size:11px; line-height:18px; font-weight:600; letter-spacing:0.03em; white-space:nowrap; }
+.ta-subtitle { margin:2px 0 0; color:var(--dsw-alias-label-secondary); font-size:13px; line-height:20px; }
+.ta-workbook { display:flex; align-items:center; gap:10px; min-width:0; max-width:100%; padding:7px 7px 7px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:14px; background:var(--dsw-alias-bg-layer-1); }
+.ta-workbook-icon { flex:none; display:flex; align-items:center; justify-content:center; width:32px; height:32px; color:var(--dsw-alias-state-success-primary); border-radius:10px; background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent); }
+.ta-workbook-info { min-width:0; }
+.ta-workbook-name { max-width:290px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; line-height:19px; font-weight:600; }
+.ta-workbook-meta { display:flex; align-items:center; flex-wrap:wrap; gap:2px 6px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:19px; }
+.ta-status-dot { flex:none; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--dsw-alias-state-idle-primary); }
+.ta-status-dot.is-ok { background:var(--dsw-alias-state-success-primary); }
+.ta-status-dot.is-error { background:var(--dsw-alias-state-error-primary); }
+.ta-refresh { flex:none; width:30px; height:30px; display:inline-flex; align-items:center; justify-content:center; padding:0; border:0; border-radius:9px; background:transparent; color:var(--dsw-alias-label-secondary); cursor:pointer; transition:background .15s,color .15s; }
+.ta-refresh:hover:not(:disabled) { background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); }
+.ta-refresh:disabled { opacity:.48; cursor:default; }
+.ta-spin { animation:ta-spin .9s linear infinite; }
+@keyframes ta-spin { to { transform:rotate(360deg); } }
+.ta-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.ta-body-inner { max-width:920px; min-height:100%; margin:0 auto; padding:26px clamp(20px,4vw,42px) 32px; display:flex; flex-direction:column; }
+.ta-banner { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 18px; padding:9px 12px; border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 32%,var(--dsw-alias-border-l1)); border-radius:10px; background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 5%,var(--dsw-alias-bg-layer-1)); color:var(--dsw-alias-label-primary); font-size:12px; line-height:19px; }
+.ta-banner-icon { flex:none; display:inline-flex; color:var(--dsw-alias-state-error-primary); }
+.ta-banner-copy { flex:1 1 220px; overflow-wrap:anywhere; }
+.ta-banner button { flex:none; height:26px; padding:0 9px; border:1px solid var(--dsw-alias-border-l2); border-radius:7px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-size:12px; cursor:pointer; }
+.ta-messages { display:flex; flex-direction:column; gap:30px; }
+.ta-exchange { display:flex; flex-direction:column; gap:13px; min-width:0; animation:ta-enter .22s ease-out both; }
+@keyframes ta-enter { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
+.ta-user-row { display:flex; flex-direction:column; align-items:flex-end; gap:5px; min-width:0; }
+.ta-user-meta { display:flex; align-items:center; gap:8px; padding-inline:4px; color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:18px; }
+.ta-direction { font-weight:600; letter-spacing:0.02em; }
+.ta-user-bubble { max-width:min(84%,690px); padding:11px 16px; border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 18%,var(--dsw-alias-border-l1)); border-radius:16px 16px 5px 16px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,var(--dsw-alias-bg-layer-1)); color:var(--dsw-alias-label-primary); white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; font-size:15px; line-height:1.7; }
+.ta-assistant-row { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.ta-assistant-head { display:flex; align-items:center; gap:7px; min-width:0; padding-inline:3px; font-size:12.5px; line-height:24px; }
+.ta-role-icon { flex:none; display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; }
+.ta-result-label { color:var(--dsw-alias-label-primary); font-weight:600; }
+.ta-result-lang { display:inline-flex; align-items:center; height:19px; padding:0 6px; border-radius:6px; background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-secondary); font-size:10.5px; line-height:16px; font-weight:600; }
+.ta-copy { margin-left:auto; display:inline-flex; align-items:center; gap:4px; height:28px; padding:0 8px; border:0; border-radius:8px; background:transparent; color:var(--dsw-alias-label-secondary); font-size:12px !important; line-height:18px; cursor:pointer; transition:background .15s,color .15s; }
+.ta-copy:hover { background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); }
+.ta-copy.is-copied { color:var(--dsw-alias-state-success-primary); }
+.ta-copy.is-failed { color:var(--dsw-alias-state-error-primary); }
+.ta-result-card { min-width:0; padding:19px 22px 18px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px 18px 18px 18px; background:var(--dsw-alias-bg-layer-1); }
+.ta-translation { color:var(--dsw-alias-label-primary); font-size:16px; line-height:1.78; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; }
+.ta-records-box { margin-top:17px; padding:11px 13px 10px; border:1px solid color-mix(in srgb,var(--dsw-alias-border-l1) 86%,transparent); border-radius:12px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 3.5%,var(--dsw-alias-bg-base)); }
+.ta-saved-line { display:flex; align-items:center; gap:5px 7px; flex-wrap:wrap; margin-bottom:6px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:20px; }
+.ta-saved-strong { display:inline-flex; align-items:center; gap:4px; color:var(--dsw-alias-state-success-primary); font-weight:600; }
+.ta-saved-file { min-width:0; overflow-wrap:anywhere; }
+.ta-record-group + .ta-record-group { margin-top:9px; padding-top:9px; border-top:1px dashed var(--dsw-alias-border-l1); }
+.ta-record-heading { display:flex; align-items:center; gap:6px; margin:0 0 3px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:20px; font-weight:600; letter-spacing:0.02em; }
+.ta-record-count { display:inline-flex; align-items:center; justify-content:center; min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-secondary); font-size:10.5px; font-weight:500; }
+.ta-record-list { list-style:none; display:flex; flex-direction:column; gap:1px; margin:0; padding:0; }
+.ta-record-row { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:2px 12px; padding:4px 0; }
+.ta-record-main { flex:1 1 260px; display:flex; align-items:baseline; flex-wrap:wrap; gap:1px 8px; min-width:0; }
+.ta-term { color:var(--dsw-alias-label-primary); font-size:13.5px; line-height:22px; font-weight:600; overflow-wrap:anywhere; }
+.ta-meaning { color:var(--dsw-alias-label-secondary); font-size:12.5px; line-height:22px; overflow-wrap:anywhere; }
+.ta-meaning::before { content:'·'; margin-right:7px; color:var(--dsw-alias-state-idle-primary); }
+.ta-record-stats { flex:none; margin-left:auto; display:inline-flex; align-items:center; gap:5px; white-space:nowrap; font-size:12px; line-height:21px; }
+.ta-tag { display:inline-flex; align-items:center; height:20px; padding:0 6px; border-radius:6px; font-size:11px; font-weight:600; line-height:19px; }
+.ta-tag.is-new { color:var(--dsw-alias-state-success-primary); background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 11%,transparent); }
+.ta-tag.is-updated { color:var(--dsw-alias-brand-primary); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,transparent); }
+.ta-delta { color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; font-weight:500; }
+.ta-records-empty { display:flex; align-items:center; gap:6px; margin-top:15px; padding-top:12px; border-top:1px solid var(--dsw-alias-border-l1); color:var(--dsw-alias-label-secondary); font-size:12px; line-height:20px; }
+.ta-empty { width:100%; max-width:720px; margin:auto; padding:16px 0 20px; display:flex; flex-direction:column; align-items:center; text-align:center; }
+.ta-empty-art { display:flex; align-items:center; justify-content:center; gap:9px; margin-bottom:17px; }
+.ta-bubble-zh, .ta-bubble-en { width:62px; height:62px; display:flex; align-items:center; justify-content:center; font-size:24px; line-height:1; font-weight:600; }
+.ta-bubble-zh { color:var(--dsw-alias-brand-primary); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,var(--dsw-alias-bg-layer-1)); border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,var(--dsw-alias-border-l1)); border-radius:21px 21px 7px 21px; }
+.ta-bubble-en { color:var(--dsw-alias-state-success-primary); background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,var(--dsw-alias-bg-layer-1)); border:1px solid color-mix(in srgb,var(--dsw-alias-state-success-primary) 22%,var(--dsw-alias-border-l1)); border-radius:21px 21px 21px 7px; font-size:20px; letter-spacing:-0.02em; }
+.ta-swap-track { display:flex; align-items:center; gap:2px; color:var(--dsw-alias-label-secondary); }
+.ta-swap-dot { width:4px; height:4px; border-radius:50%; background:var(--dsw-alias-state-idle-primary); opacity:.65; }
+.ta-empty h2 { margin:0; color:var(--dsw-alias-label-primary); font-size:21px; line-height:31px; font-weight:600; letter-spacing:-0.01em; }
+.ta-empty-copy { max-width:560px; margin:8px auto 0; color:var(--dsw-alias-label-secondary); font-size:13.5px; line-height:1.75; }
+.ta-examples { width:100%; margin-top:23px; text-align:left; }
+.ta-examples-label { margin:0 0 8px 2px; color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:18px; font-weight:600; letter-spacing:0.03em; }
+.ta-example-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:11px; }
+.ta-example { display:flex; flex-direction:column; align-items:flex-start; gap:6px; width:100%; padding:13px 14px 14px; border:1px solid var(--dsw-alias-border-l1); border-radius:14px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); text-align:left; cursor:pointer; transition:border-color .15s,background .15s,transform .15s; }
+.ta-example:hover { border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,var(--dsw-alias-border-l1)); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 4%,var(--dsw-alias-bg-layer-1)); transform:translateY(-1px); }
+.ta-example-top { display:flex; align-items:center; gap:6px; width:100%; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:24px; font-weight:600; }
+.ta-lang-dot { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border-radius:8px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent); color:var(--dsw-alias-brand-primary); font-size:10.5px; font-weight:700; }
+.ta-lang-dot.is-en { background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent); color:var(--dsw-alias-state-success-primary); font-size:9px; }
+.ta-example-arrow { margin-left:auto; display:inline-flex; color:var(--dsw-alias-label-secondary); }
+.ta-example-text { color:var(--dsw-alias-label-primary); font-size:13.5px; line-height:1.65; }
+.ta-rule-note { display:flex; align-items:flex-start; justify-content:center; gap:6px; margin:17px 0 0; padding:0 4px; color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:1.7; text-align:left; }
+.ta-rule-note svg { flex:none; margin-top:2px; }
+.ta-center-state { margin:auto; padding:28px 16px; display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; color:var(--dsw-alias-label-secondary); }
+.ta-center-state h2 { margin:3px 0 0; color:var(--dsw-alias-label-primary); font-size:18px; line-height:27px; font-weight:600; }
+.ta-center-state p { max-width:520px; margin:0; font-size:13px; line-height:1.75; overflow-wrap:anywhere; }
+.ta-state-orb { width:44px; height:44px; display:flex; align-items:center; justify-content:center; border-radius:14px; color:var(--dsw-alias-brand-primary); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,var(--dsw-alias-bg-layer-1)); border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 15%,var(--dsw-alias-border-l1)); }
+.ta-state-orb.is-error { color:var(--dsw-alias-state-error-primary); background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 7%,var(--dsw-alias-bg-layer-1)); border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 20%,var(--dsw-alias-border-l1)); }
+.ta-primary-button { display:inline-flex; align-items:center; justify-content:center; height:36px; margin-top:6px; padding:0 17px; border:0; border-radius:10px; background:var(--dsw-alias-brand-primary); color:var(--dsw-alias-bg-base); font-size:13px; font-weight:600; cursor:pointer; }
+.ta-loading-card { padding:17px 19px 19px; border:1px solid var(--dsw-alias-border-l1); border-radius:6px 18px 18px 18px; background:var(--dsw-alias-bg-layer-1); }
+.ta-loading-top { display:flex; align-items:center; gap:7px; color:var(--dsw-alias-label-secondary); font-size:12.5px; line-height:22px; }
+.ta-loading-top strong { color:var(--dsw-alias-label-primary); font-weight:600; }
+.ta-loading-spinner { margin-left:auto; display:inline-flex; color:var(--dsw-alias-brand-primary); }
+.ta-loading-bars { display:flex; flex-direction:column; gap:8px; margin-top:14px; }
+.ta-loading-bar { height:10px; border-radius:6px; background:linear-gradient(90deg,var(--dsw-alias-bg-layer-2) 20%,var(--dsw-alias-border-l1) 45%,var(--dsw-alias-bg-layer-2) 70%); background-size:220% 100%; animation:ta-shimmer 1.45s linear infinite; }
+.ta-loading-bar:nth-child(1) { width:95%; }
+.ta-loading-bar:nth-child(2) { width:82%; }
+.ta-loading-bar:nth-child(3) { width:52%; }
+@keyframes ta-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
+.ta-error-card { max-width:650px; display:flex; flex-direction:column; gap:8px; padding:14px 16px; border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 34%,var(--dsw-alias-border-l1)); border-radius:6px 16px 16px 16px; background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 5.5%,var(--dsw-alias-bg-layer-1)); }
+.ta-error-head { display:flex; align-items:center; gap:6px; color:var(--dsw-alias-state-error-primary); font-size:12.5px; line-height:22px; font-weight:600; }
+.ta-error-card p { margin:0; color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.7; overflow-wrap:anywhere; }
+.ta-error-actions { display:flex; align-items:center; gap:9px; margin-top:1px; }
+.ta-retry-button { display:inline-flex; align-items:center; justify-content:center; gap:5px; height:31px; padding:0 11px; border:1px solid var(--dsw-alias-border-l2); border-radius:9px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-size:12px; font-weight:600; cursor:pointer; }
+.ta-retry-button:hover { border-color:var(--dsw-alias-brand-primary); color:var(--dsw-alias-brand-primary); }
+.ta-composer-wrap { flex:none; border-top:1px solid var(--dsw-alias-border-l1); background:var(--dsw-alias-bg-base); padding:12px clamp(20px,4vw,42px) 13px; }
+.ta-composer-inner { max-width:836px; margin:0 auto; }
+.ta-composer { padding:11px 11px 8px 16px; border:1px solid var(--dsw-alias-border-l2); border-radius:18px; background:var(--dsw-alias-bg-layer-1); transition:border-color .15s; }
+.ta-composer:focus-within { border-color:var(--dsw-alias-brand-primary); }
+.ta-textarea { display:block; width:100%; min-height:45px; max-height:180px; resize:none; border:0; outline:0; padding:2px 4px 2px 0; background:transparent; color:var(--dsw-alias-label-primary); font-size:15px !important; line-height:1.65; }
+.ta-textarea::placeholder { color:var(--dsw-alias-label-secondary); opacity:.85; }
+.ta-textarea:disabled { opacity:.6; cursor:default; }
+.ta-composer-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:7px 12px; margin-top:5px; }
+.ta-composer-info { display:flex; align-items:center; gap:9px; flex-wrap:wrap; min-width:0; }
+.ta-auto-badge { display:inline-flex; align-items:center; gap:5px; height:24px; padding:0 8px; border-radius:999px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,transparent); color:var(--dsw-alias-brand-primary); font-size:10.5px; line-height:18px; font-weight:600; }
+.ta-key-hint { color:var(--dsw-alias-label-secondary); font-size:11px; line-height:18px; }
+.ta-composer-actions { display:flex; align-items:center; gap:9px; margin-left:auto; }
+.ta-char-count { color:var(--dsw-alias-label-secondary); font-size:10.5px; line-height:18px; font-variant-numeric:tabular-nums; }
+.ta-send { display:inline-flex; align-items:center; justify-content:center; gap:5px; height:35px; padding:0 14px; border:1px solid transparent; border-radius:11px; background:var(--dsw-alias-brand-primary); color:var(--dsw-alias-bg-base); font-size:12.5px; line-height:20px; font-weight:600; white-space:nowrap; cursor:pointer; transition:opacity .15s,filter .15s; }
+.ta-send:hover:not(:disabled) { filter:brightness(1.06); }
+.ta-send:disabled { opacity:.42; cursor:default; }
+.ta-footnote { margin:8px 2px 0; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:17px; text-align:center; }
+@media (max-width:760px) {
+  .ta-header-inner { padding-top:18px; padding-bottom:15px; }
+  .ta-body-inner { padding-top:22px; padding-bottom:26px; }
+  .ta-example-grid { grid-template-columns:1fr; }
+  .ta-user-bubble { max-width:94%; }
+  .ta-result-card { padding:17px 17px 15px; }
+  .ta-records-box { padding:10px 11px 9px; }
+  .ta-empty h2 { font-size:19px; line-height:28px; }
+  .ta-example { padding:12px 13px; }
+}
+@media (max-width:520px) {
+  .ta-header-inner { padding:16px 14px 13px; gap:12px; }
+  .ta-brand-icon { width:40px; height:40px; border-radius:12px; }
+  .ta-title-line h1 { font-size:20px; }
+  .ta-subtitle { font-size:12px; line-height:18px; }
+  .ta-workbook { width:100%; }
+  .ta-workbook-name { max-width:220px; }
+  .ta-body-inner { padding:20px 14px 24px; }
+  .ta-key-hint { display:none; }
+  .ta-composer-wrap { padding:10px 13px 11px; }
+  .ta-composer { padding-left:13px; border-radius:16px; }
+  .ta-copy span { display:none; }
+  .ta-user-bubble { font-size:14px; padding:10px 13px; }
+  .ta-translation { font-size:15px; }
+  .ta-example-text { font-size:13px; }
+  .ta-rule-note { font-size:11px; }
+  .ta-result-card { padding:15px 14px 13px; border-radius:5px 15px 15px 15px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .ta-root *, .ta-root *::before, .ta-root *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
+}
+`
+
+    function localizedError(error, t) {
+      const code = error && typeof error.code === 'string' ? error.code : 'UNKNOWN'
+      const mapped = t('error.' + code)
+      if (mapped && mapped !== 'error.' + code) return mapped
+      if (error && typeof error.message === 'string' && error.message.trim()) return error.message
+      return t('error.UNKNOWN')
+    }
+
+    async function requestJson(path, options) {
+      let response
+      try {
+        response = await fetch(path, {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          ...(options || {}),
+          headers: {
+            accept: 'application/json',
+            ...(options && options.body ? { 'content-type': 'application/json' } : {}),
+            ...(options && options.headers ? options.headers : {}),
+          },
+        })
+      } catch (cause) {
+        const error = new Error('Network request failed')
+        error.code = 'NETWORK_ERROR'
+        error.cause = cause
+        throw error
+      }
+      let payload
+      try { payload = await response.json() } catch { payload = undefined }
+      if (!response.ok || !payload || payload.ok === false) {
+        const info = payload && payload.error ? payload.error : {}
+        const error = new Error(info.message || ('HTTP ' + response.status))
+        error.code = info.code || ('HTTP_' + response.status)
+        error.status = response.status
+        throw error
+      }
+      return payload
+    }
+
+    function formatNumber(value, lang) {
+      const number = Number(value)
+      return Number.isFinite(number) ? number.toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US') : '—'
+    }
+
+    function formatTime(iso, lang) {
+      const date = new Date(iso)
+      if (Number.isNaN(date.getTime())) return ''
+      const now = new Date()
+      const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
+      const options = sameDay
+        ? { hour: '2-digit', minute: '2-digit' }
+        : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
+      try { return new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', options).format(date) }
+      catch { return date.toLocaleString() }
+    }
+
+    function directionLabel(entry, t) {
+      return entry.sourceLang === 'zh' && entry.targetLang === 'en' ? t('exampleZhLabel') : t('exampleEnLabel')
+    }
+
+    function detectDirectionForPending(text) {
+      const han = (text.match(/\p{Script=Han}/gu) || []).length
+      const latin = (text.match(/[A-Za-z]/g) || []).length
+      if (han === 0 && latin === 0) return null
+      return han > 0 && (latin === 0 || han * 4 >= latin)
+        ? { sourceLang: 'zh', targetLang: 'en' }
+        : { sourceLang: 'en', targetLang: 'zh' }
+    }
+
+    function CopyButton({ text, t }) {
+      const [state, setState] = useState('idle')
+      const timer = useRef(null)
+      useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+      const copy = async () => {
+        try {
+          if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('Clipboard unavailable')
+          await navigator.clipboard.writeText(text)
+          setState('copied')
+        } catch {
+          setState('failed')
+        }
+        if (timer.current) clearTimeout(timer.current)
+        timer.current = setTimeout(() => setState('idle'), 1800)
+      }
+      const label = state === 'copied' ? t('copied') : state === 'failed' ? t('copyFailed') : t('copy')
+      const className = 'ta-copy' + (state === 'copied' ? ' is-copied' : state === 'failed' ? ' is-failed' : '')
+      return h(React.Fragment, null,
+        h('button', { type: 'button', className, onClick: copy, title: label, 'aria-label': label },
+          state === 'copied' ? h(CheckIcon, { size: 14 }) : h(CopyIcon, { size: 14 }),
+          h('span', null, label)),
+        h('span', { className: 'ta-sr-only', role: 'status', 'aria-live': 'polite' },
+          state === 'copied' ? t('copied') : state === 'failed' ? t('copyFailed') : ''))
+    }
+
+    function RecordGroups({ entry, lang, t }) {
+      const records = Array.isArray(entry.records) ? entry.records : []
+      if (!records.length) {
+        return h('div', { className: 'ta-records-empty' }, h(InfoIcon, { size: 14 }), h('span', null, t('noRecords')))
+      }
+      const vocabulary = records.filter(record => record.sheet === 'vocabulary')
+      const phrases = records.filter(record => record.sheet === 'phrases')
+      return h('div', { className: 'ta-records-box' },
+        h('div', { className: 'ta-saved-line' },
+          h('span', { className: 'ta-saved-strong' }, h(CheckIcon, { size: 13, circle: true }), t('savedTo')),
+          h('span', { className: 'ta-saved-file' }, entry.workbook || '英语词汇表.xlsx')),
+        h(RecordList, { kind: 'vocabulary', records: vocabulary, lang, t }),
+        h(RecordList, { kind: 'phrases', records: phrases, lang, t }))
+    }
+
+    function RecordList({ kind, records, lang, t }) {
+      if (!records.length) return null
+      const rows = records.map((record, index) => {
+        const isNew = record.status === 'new'
+        const delta = isNew
+          ? '+' + formatNumber(record.after, lang)
+          : formatNumber(record.before, lang) + ' → ' + formatNumber(record.after, lang)
+        return h('li', { className: 'ta-record-row', key: (record.term || 'record') + ':' + index },
+          h('span', { className: 'ta-record-main' },
+            h('span', { className: 'ta-term', lang: 'en' }, record.term),
+            h('span', { className: 'ta-meaning', lang: 'zh-CN' }, record.meaning)),
+          h('span', { className: 'ta-record-stats' },
+            h('span', { className: 'ta-tag ' + (isNew ? 'is-new' : 'is-updated') }, isNew ? t('newTag') : t('updatedTag')),
+            h('span', { className: 'ta-delta' }, delta)))
+      })
+      return h('div', { className: 'ta-record-group' },
+        h('div', { className: 'ta-record-heading' },
+          h('span', null, kind === 'vocabulary' ? t('vocabSheet') : t('phraseSheet')),
+          h('span', { className: 'ta-record-count' }, String(records.length))),
+        h('ul', { className: 'ta-record-list' }, rows))
+    }
+
+    function UserMessage({ text, meta, lang }) {
+      const hasMeta = Boolean(meta && (meta.direction || meta.time))
+      return h('div', { className: 'ta-user-row' },
+        hasMeta ? h('div', { className: 'ta-user-meta' },
+          meta.direction ? h('span', { className: 'ta-direction' }, meta.direction) : null,
+          meta.time ? h('span', null, meta.time) : null) : null,
+        h('div', { className: 'ta-user-bubble', lang: lang || undefined }, text))
+    }
+
+    function ConversationEntry({ entry, lang, t }) {
+      return h('article', { className: 'ta-exchange' },
+        h(UserMessage, {
+          text: entry.input,
+          lang: entry.targetLang === 'en' ? 'zh-CN' : 'en',
+          meta: { direction: directionLabel(entry, t), time: formatTime(entry.createdAt, lang) },
+        }),
+        h('div', { className: 'ta-assistant-row' },
+          h('div', { className: 'ta-assistant-head' },
+            h('span', { className: 'ta-role-icon' }, h(BrandGlyph, { size: 24 })),
+            h('span', { className: 'ta-result-label' }, entry.targetLang === 'en' ? t('resultEn') : t('resultZh')),
+            h('span', { className: 'ta-result-lang' }, entry.targetLang === 'en' ? 'EN' : '中文'),
+            h(CopyButton, { text: entry.translation, t })),
+          h('div', { className: 'ta-result-card' },
+            h('div', { className: 'ta-translation', lang: entry.targetLang === 'zh' ? 'zh-CN' : 'en' }, entry.translation),
+            h(RecordGroups, { entry, lang, t }))))
+    }
+
+    function PendingExchange({ text, t }) {
+      const direction = detectDirectionForPending(text)
+      const label = direction ? (direction.sourceLang === 'zh' ? t('exampleZhLabel') : t('exampleEnLabel')) : null
+      return h('div', { className: 'ta-exchange ta-exchange-pending', role: 'status', 'aria-live': 'polite', 'aria-label': t('pendingLabel') },
+        h(UserMessage, {
+          text,
+          lang: direction ? (direction.sourceLang === 'zh' ? 'zh-CN' : 'en') : undefined,
+          meta: { direction: label },
+        }),
+        h('div', { className: 'ta-assistant-row' },
+          h('div', { className: 'ta-assistant-head' },
+            h('span', { className: 'ta-role-icon' }, h(BrandGlyph, { size: 24 })),
+            h('span', { className: 'ta-result-label' }, t('pendingTitle'))),
+          h('div', { className: 'ta-loading-card' },
+            h('div', { className: 'ta-loading-top' },
+              h('span', null, t('pendingHint')),
+              h('span', { className: 'ta-loading-spinner' }, h(Spinner, { size: 17 }))),
+            h('div', { className: 'ta-loading-bars', 'aria-hidden': true },
+              h('div', { className: 'ta-loading-bar' }),
+              h('div', { className: 'ta-loading-bar' }),
+              h('div', { className: 'ta-loading-bar' })))))
+    }
+
+    function FailedExchange({ failure, t, lang, onRetry }) {
+      const direction = detectDirectionForPending(failure.text)
+      return h('div', { className: 'ta-exchange' },
+        h(UserMessage, {
+          text: failure.text,
+          lang: direction ? (direction.sourceLang === 'zh' ? 'zh-CN' : 'en') : undefined,
+          meta: { direction: direction ? (direction.sourceLang === 'zh' ? t('exampleZhLabel') : t('exampleEnLabel')) : null },
+        }),
+        h('div', { className: 'ta-error-card', role: 'alert' },
+          h('div', { className: 'ta-error-head' }, h(AlertIcon, { size: 16 }), h('span', null, t('translateFailed'))),
+          h('p', null, localizedError(failure.error, t)),
+          h('div', { className: 'ta-error-actions' },
+            h('button', { type: 'button', className: 'ta-retry-button', onClick: onRetry },
+              h(RefreshIcon, { size: 13 }), t('retry')))))
+    }
+
+    function WorkbookStatus({ snapshot, loading, error, refreshing, pending, t, lang, onRefresh }) {
+      const name = snapshot && snapshot.workbookName ? snapshot.workbookName : t('workbookFallback')
+      const stats = snapshot && snapshot.stats ? snapshot.stats : null
+      let meta
+      let statusLabel
+      if (loading) {
+        statusLabel = t('loadingState')
+        meta = h(React.Fragment, null,
+          h('span', { className: 'ta-status-dot' }), h('span', null, t('loadingState')))
+      } else if (error) {
+        statusLabel = t('workbookError')
+        meta = h(React.Fragment, null,
+          h('span', { className: 'ta-status-dot is-error' }), h('span', null, t('workbookError')))
+      } else if (stats) {
+        statusLabel = t('workbookConnected')
+        meta = h(React.Fragment, null,
+          h('span', { className: 'ta-status-dot is-ok' }),
+          h('span', null, t('workbookConnected') + ' · ' + t('vocabSheet') + ' ' + formatNumber(stats.vocabulary && stats.vocabulary.count, lang) + ' · ' + t('phraseSheet') + ' ' + formatNumber(stats.phrases && stats.phrases.count, lang)))
+      } else {
+        statusLabel = t('loadingState')
+        meta = h(React.Fragment, null, h('span', { className: 'ta-status-dot' }), h('span', null, t('loadingState')))
+      }
+      return h('div', { className: 'ta-workbook', role: 'group', 'aria-label': name + ' — ' + statusLabel },
+        h('span', { className: 'ta-workbook-icon' }, h(SheetIcon, { size: 19 })),
+        h('div', { className: 'ta-workbook-info' },
+          h('div', { className: 'ta-workbook-name', title: name }, name),
+          h('div', { className: 'ta-workbook-meta' }, meta)),
+        h('button', {
+          type: 'button', className: 'ta-refresh', title: t('refreshWorkbook'), 'aria-label': t('refreshWorkbook'),
+          onClick: onRefresh, disabled: refreshing || loading || Boolean(pending),
+        }, h(RefreshIcon, { size: 16, spinning: refreshing })))
+    }
+
+    function EmptyState({ t, onUseExample, inputRef }) {
+      const useExample = (text) => {
+        onUseExample(text)
+        if (inputRef && inputRef.current) inputRef.current.focus()
+      }
+      return h('div', { className: 'ta-empty' },
+        h('div', { className: 'ta-empty-art', 'aria-hidden': true },
+          h('div', { className: 'ta-bubble-zh' }, '中'),
+          h('div', { className: 'ta-swap-track' }, h('span', { className: 'ta-swap-dot' }), h(SwapIcon, { size: 24 }), h('span', { className: 'ta-swap-dot' })),
+          h('div', { className: 'ta-bubble-en' }, 'En')),
+        h('h2', null, t('emptyTitle')),
+        h('p', { className: 'ta-empty-copy' }, t('emptySubtitle')),
+        h('div', { className: 'ta-examples' },
+          h('div', { className: 'ta-examples-label' }, t('examplesTitle')),
+          h('div', { className: 'ta-example-grid' },
+            h('button', { type: 'button', className: 'ta-example', onClick: () => useExample(t('exampleZhText')) },
+              h('span', { className: 'ta-example-top' },
+                h('span', { className: 'ta-lang-dot' }, '中'),
+                h('span', null, t('exampleZhLabel')),
+                h('span', { className: 'ta-example-arrow' }, h(ArrowRightIcon, { size: 13 }))),
+              h('span', { className: 'ta-example-text', lang: 'zh-CN' }, t('exampleZhText'))),
+            h('button', { type: 'button', className: 'ta-example', onClick: () => useExample(t('exampleEnText')) },
+              h('span', { className: 'ta-example-top' },
+                h('span', { className: 'ta-lang-dot is-en' }, 'EN'),
+                h('span', null, t('exampleEnLabel')),
+                h('span', { className: 'ta-example-arrow' }, h(ArrowRightIcon, { size: 13 }))),
+              h('span', { className: 'ta-example-text', lang: 'en' }, t('exampleEnText'))))),
+        h('p', { className: 'ta-rule-note' }, h(InfoIcon, { size: 14 }), h('span', null, t('rulesNote'))))
+    }
+
+    function makePage(t, getLang) {
+      return function TranslatePage() {
+        const lang = getLang()
+        const [snapshot, setSnapshot] = useState(null)
+        const [loading, setLoading] = useState(true)
+        const [loadError, setLoadError] = useState(null)
+        const [refreshing, setRefreshing] = useState(false)
+        const [input, setInput] = useState('')
+        const [pending, setPending] = useState(null)
+        const [failure, setFailure] = useState(null)
+        const textareaRef = useRef(null)
+        const scrollerRef = useRef(null)
+        const pendingRef = useRef(false)
+        const composingRef = useRef(false)
+        const aliveRef = useRef(true)
+        const snapshotRef = useRef(null)
+        snapshotRef.current = snapshot
+
+        useEffect(() => {
+          aliveRef.current = true
+          let cancelled = false
+          ;(async () => {
+            try {
+              const payload = await requestJson(API + '/state')
+              if (cancelled || !aliveRef.current) return
+              setSnapshot({
+                workbookName: payload.workbook.name,
+                stats: payload.workbook.stats,
+                updatedAt: payload.workbook.updatedAt,
+                maxChars: payload.limits.maxTextChars,
+                history: payload.history,
+              })
+              setLoadError(null)
+            } catch (error) {
+              if (!cancelled && aliveRef.current) setLoadError(error)
+            } finally {
+              if (!cancelled && aliveRef.current) setLoading(false)
+            }
+          })()
+          return () => { cancelled = true; aliveRef.current = false; pendingRef.current = false }
+        }, [])
+
+        const refresh = useCallback(async (isInitialRetry) => {
+          if (refreshing) return
+          if (isInitialRetry) setLoading(true)
+          else setRefreshing(true)
+          setLoadError(null)
+          try {
+            const payload = await requestJson(API + '/state')
+            setSnapshot({
+              workbookName: payload.workbook.name,
+              stats: payload.workbook.stats,
+              updatedAt: payload.workbook.updatedAt,
+              maxChars: payload.limits.maxTextChars,
+              history: payload.history,
+            })
+            setLoadError(null)
+          } catch (error) {
+            setLoadError(error)
+          } finally {
+            setLoading(false)
+            setRefreshing(false)
+          }
+        }, [refreshing])
+
+        const maxChars = snapshot && snapshot.maxChars ? snapshot.maxChars : 6000
+
+        useEffect(() => {
+          const element = textareaRef.current
+          if (!element) return
+          element.style.height = 'auto'
+          const next = Math.min(Math.max(element.scrollHeight, 45), 180)
+          element.style.height = next + 'px'
+        }, [input])
+
+        useEffect(() => {
+          const scroller = scrollerRef.current
+          if (!scroller) return
+          const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          const frame = window.requestAnimationFrame(() => {
+            scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' })
+          })
+          return () => window.cancelAnimationFrame(frame)
+        }, [snapshot && snapshot.history ? snapshot.history.length : 0, pending, failure])
+
+        const sendText = useCallback(async (rawText) => {
+          const text = String(rawText || '').trim()
+          if (!text || pendingRef.current) return
+          const current = snapshotRef.current
+          if (!current) return
+          if (text.length > (current.maxChars || 6000)) {
+            setFailure({ text, error: { code: 'INPUT_TOO_LONG', message: '' } })
+            return
+          }
+          pendingRef.current = true
+          setPending({ text })
+          setFailure(null)
+          setInput('')
+          try {
+            const payload = await requestJson(API + '/translate', { method: 'POST', body: JSON.stringify({ text }) })
+            if (!aliveRef.current) return
+            const entry = payload.entry
+            setSnapshot(previous => previous ? {
+              ...previous,
+              stats: entry.stats,
+              updatedAt: new Date().toISOString(),
+              history: [entry, ...(previous.history || [])],
+            } : previous)
+            setLoadError(null)
+            pendingRef.current = false
+            setPending(null)
+            window.requestAnimationFrame(() => { if (textareaRef.current) textareaRef.current.focus() })
+          } catch (error) {
+            if (!aliveRef.current) return
+            pendingRef.current = false
+            setPending(null)
+            setFailure({ text, error })
+            setInput(text)
+            window.requestAnimationFrame(() => { if (textareaRef.current) textareaRef.current.focus() })
+          }
+        }, [])
+
+        const retryFailure = useCallback(() => {
+          if (!failure || pendingRef.current || input !== failure.text) return
+          sendText(failure.text)
+        }, [failure, input, sendText])
+
+        const canSubmit = Boolean(snapshot) && !pending && input.trim().length > 0
+        const onSubmit = (event) => {
+          event.preventDefault()
+          if (canSubmit) sendText(input)
+        }
+        const onKeyDown = (event) => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !composingRef.current && event.keyCode !== 229) {
+            event.preventDefault()
+            if (canSubmit) sendText(input)
+          }
+        }
+        const onUseExample = (text) => { setInput(text); setFailure(null) }
+        const onDraftChange = (event) => {
+          const next = event.target.value
+          setInput(next)
+          // Once the draft diverges from a failed submission, the old Retry
+          // action must not send the stale text or discard the user's edits.
+          if (failure && next !== failure.text) setFailure(null)
+        }
+
+        const chronological = snapshot && Array.isArray(snapshot.history) ? snapshot.history.slice().reverse() : []
+        const showEmpty = Boolean(snapshot) && !loading && !chronological.length && !pending && !failure
+
+        return h('section', { className: 'ta-root', 'aria-labelledby': 'ta-page-title' },
+          h('style', null, CSS),
+          h('header', { className: 'ta-header' },
+            h('div', { className: 'ta-header-inner' },
+              h('div', { className: 'ta-title-block' },
+                h('span', { className: 'ta-brand-icon' }, h(BrandGlyph, { size: 39 })),
+                h('div', null,
+                  h('div', { className: 'ta-title-line' },
+                    h('h1', { id: 'ta-page-title' }, t('pageTitle')),
+                    h('span', { className: 'ta-direction-pill' }, t('directionPill'))),
+                  h('p', { className: 'ta-subtitle' }, t('subtitle')))),
+              h(WorkbookStatus, { snapshot, loading, error: loadError, refreshing, pending, t, lang, onRefresh: () => { refresh(false) } }))),
+          h('div', { className: 'ta-body', ref: scrollerRef, 'aria-busy': loading || Boolean(pending) },
+            h('div', { className: 'ta-body-inner' },
+              loadError && snapshot ? h('div', { className: 'ta-banner', role: 'alert' },
+                h('span', { className: 'ta-banner-icon' }, h(AlertIcon, { size: 15 })),
+                h('span', { className: 'ta-banner-copy' }, localizedError(loadError, t)),
+                h('button', { type: 'button', onClick: () => { refresh(false) }, disabled: refreshing }, refreshing ? t('loadingButton') : t('retry'))) : null,
+              loading && !snapshot ? h('div', { className: 'ta-center-state', role: 'status' },
+                h('span', { className: 'ta-state-orb' }, h(Spinner, { size: 22 })),
+                h('p', null, t('loadingState'))) : null,
+              !loading && !snapshot && loadError ? h('div', { className: 'ta-center-state', role: 'alert' },
+                h('span', { className: 'ta-state-orb is-error' }, h(AlertIcon, { size: 22 })),
+                h('h2', null, t('stateErrorTitle')),
+                h('p', null, localizedError(loadError, t)),
+                h('button', { type: 'button', className: 'ta-primary-button', onClick: () => { refresh(true) } }, refreshing ? t('loadingButton') : t('retry'))) : null,
+              showEmpty ? h(EmptyState, { t, onUseExample, inputRef: textareaRef }) : null,
+              chronological.length > 0 || pending || failure ? h('div', { className: 'ta-messages', role: 'log', 'aria-live': 'polite', 'aria-label': t('conversationLabel') },
+                chronological.map(entry => h(ConversationEntry, { key: entry.id || entry.createdAt + ':' + entry.input, entry, lang, t })),
+                pending ? h(PendingExchange, { key: 'pending', text: pending.text, t }) : null,
+                failure ? h(FailedExchange, { key: 'failure', failure, t, lang, onRetry: retryFailure }) : null) : null)),
+          h('footer', { className: 'ta-composer-wrap' },
+            h('div', { className: 'ta-composer-inner' },
+              h('form', { className: 'ta-composer', onSubmit },
+                h('label', { className: 'ta-sr-only', htmlFor: 'ta-composer-input' }, t('inputLabel')),
+                h('textarea', {
+                  id: 'ta-composer-input', ref: textareaRef, className: 'ta-textarea', rows: 1, value: input,
+                  placeholder: t('placeholder'), maxLength: maxChars, disabled: Boolean(pending) || !snapshot,
+                  'aria-label': t('inputLabel'), 'aria-describedby': 'ta-composer-hint',
+                  onChange: onDraftChange, onKeyDown,
+                  onCompositionStart: () => { composingRef.current = true },
+                  onCompositionEnd: () => { composingRef.current = false },
+                  spellCheck: false,
+                }),
+                h('div', { className: 'ta-composer-bar' },
+                  h('div', { className: 'ta-composer-info' },
+                    h('span', { className: 'ta-auto-badge' }, h(SparkIcon, { size: 12 }), t('autoDetect')),
+                    h('span', { id: 'ta-composer-hint', className: 'ta-key-hint' }, t('keyboardHint'))),
+                  h('div', { className: 'ta-composer-actions' },
+                    input.length > Math.floor(maxChars * 0.8) ? h('span', { className: 'ta-char-count' }, input.length + ' / ' + maxChars) : null,
+                    h('button', { type: 'submit', className: 'ta-send', disabled: !canSubmit, title: pending ? t('sending') : t('send') },
+                      pending ? h(Spinner, { size: 15 }) : h(ArrowUpIcon, { size: 15 }),
+                      h('span', null, pending ? t('sending') : t('send')))))),
+              h('div', { className: 'ta-footnote' }, t('footerNote')))))
+      }
+    }
+
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => {
+          const stopZh = ctx.locale.register(NS, 'zh', STRINGS.zh)
+          const stopEn = ctx.locale.register(NS, 'en', STRINGS.en)
+          return () => { stopZh(); stopEn() }
+        }, 'translate-excel: UI dictionaries')
+        const translate = ctx.locale.bind(NS)
+        const getLang = () => ctx.locale.getLocale().active.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+        const Page = makePage((key) => translate(key), getLang)
+        function PageWithLocale() {
+          const [, force] = React.useReducer(value => value + 1, 0)
+          useEffect(() => ctx.locale.subscribe(() => force()), [])
+          return h(Page)
+        }
+        ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main', key: PANEL_ID,
+        }, PageWithLocale))
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist', id: PANEL_ID, order: 5,
+          label: () => translate('panel'),
+        }, PanelIcon))
+      },
+    }
+  },
+})
