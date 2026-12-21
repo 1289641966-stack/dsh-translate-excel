@@ -79,7 +79,8 @@ test('client module registers the left entry, main page, and both UI locales', a
   assert.deepEqual(Object.keys(dictionaries.zh).sort(), Object.keys(dictionaries.en).sort())
   for (const code of ['EMPTY_INPUT', 'INPUT_TOO_LONG', 'UNSUPPORTED_LANGUAGE', 'WORKBOOK_MISSING', 'WORKBOOK_INVALID',
     'WORKBOOK_READ_FAILED', 'WORKBOOK_WRITE_FAILED', 'WORKBOOK_CHANGED', 'MODEL_UNAVAILABLE', 'MODEL_TIMEOUT', 'MODEL_FAILED',
-    'MODEL_BAD_OUTPUT', 'MODEL_TRUNCATED', 'NETWORK_ERROR', 'REQUEST_CANCELLED', 'PLUGIN_DISPOSED', 'INTERNAL', 'UNKNOWN']) {
+    'MODEL_BAD_OUTPUT', 'MODEL_TRUNCATED', 'NETWORK_ERROR', 'INVALID_STREAM', 'REQUEST_CANCELLED',
+    'PLUGIN_DISPOSED', 'HISTORY_UNAVAILABLE', 'RETRY_NOT_FOUND', 'INTERNAL', 'UNKNOWN']) {
     assert.equal(typeof dictionaries.zh['error.' + code], 'string', 'zh error.' + code)
     assert.equal(typeof dictionaries.en['error.' + code], 'string', 'en error.' + code)
   }

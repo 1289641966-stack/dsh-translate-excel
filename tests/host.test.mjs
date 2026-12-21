@@ -1,30 +1,43 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Readable } from 'node:stream'
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { apply, atomicWriteFile, sha256Hex } from '../index.js'
-import { SYSTEM_PROMPT } from '../lib/translation.js'
-import { loadWorkbook, summarizeWorkbook } from '../lib/workbook.js'
+import { TRANSLATION_SYSTEM_PROMPT, VOCABULARY_SYSTEM_PROMPT, PHONETICS_SYSTEM_PROMPT } from '../lib/translation.js'
+import { loadWorkbook, summarizeWorkbook, missingPhoneticEntries } from '../lib/workbook.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const projectWorkbook = path.resolve(here, 'fixtures', '英语词汇表.xlsx')
 const API = '/api/translate-excel'
 
-function makeResponse() {
+function makeResponse(onWrite) {
   let finish
   const done = new Promise(resolve => { finish = resolve })
   const listeners = new Map()
+  const chunks = []
   return {
     statusCode: 200,
     headers: {},
-    body: undefined,
     writableEnded: false,
     destroyed: false,
+    headersSent: false,
     setHeader(key, value) { this.headers[key.toLowerCase()] = value },
-    end(body) { this.body = body === undefined ? '' : String(body); this.writableEnded = true; finish() },
+    flushHeaders() { this.headersSent = true },
+    write(chunk) {
+      if (this.destroyed || this.writableEnded) return false
+      const buffer = Buffer.from(chunk)
+      chunks.push(buffer)
+      if (onWrite) onWrite(buffer.toString('utf8'))
+      return true
+    },
+    end(chunk) {
+      if (chunk !== undefined) chunks.push(Buffer.from(chunk))
+      this.writableEnded = true
+      finish()
+    },
     on(event, listener) {
       if (!listeners.has(event)) listeners.set(event, [])
       listeners.get(event).push(listener)
@@ -39,7 +52,8 @@ function makeResponse() {
       for (const listener of [...(listeners.get('close') || [])]) listener()
     },
     done,
-    json() { return JSON.parse(this.body) },
+    text() { return Buffer.concat(chunks).toString('utf8') },
+    json() { return JSON.parse(this.text()) },
   }
 }
 
@@ -58,12 +72,44 @@ function makeRequest(method, pathname, body, contentType = 'application/json') {
   return request
 }
 
+function parseEvents(text) {
+  return text.split('\n').filter(line => line.trim() !== '').map(line => JSON.parse(line))
+}
+
 async function call(handler, method, pathname, body, contentType = 'application/json') {
   const request = makeRequest(method, pathname, body, contentType)
   const response = makeResponse()
   await handler(request, response)
   await response.done
   return { status: response.statusCode, headers: response.headers, json: response.json() }
+}
+
+function parseTranslationResponse(response) {
+  const raw = response.text()
+  const contentType = String(response.headers['content-type'] || '')
+  if (contentType.includes('application/x-ndjson')) {
+    const events = parseEvents(raw)
+    return {
+      status: response.statusCode, headers: response.headers, events, raw, stream: true,
+      entry: events.find(event => event.type === 'completed')?.entry,
+      completed: events.find(event => event.type === 'completed'),
+      error: events.find(event => event.type === 'error')?.error,
+    }
+  }
+  let json
+  try { json = JSON.parse(raw) } catch { json = undefined }
+  return {
+    status: response.statusCode, headers: response.headers, events: [], raw, stream: false,
+    json, entry: json && json.entry, error: json && json.error,
+  }
+}
+
+async function callTranslation(handler, text) {
+  const request = makeRequest('POST', '/translate', { text })
+  const response = makeResponse()
+  await handler(request, response)
+  await response.done
+  return parseTranslationResponse(response)
 }
 
 function modelChunks(text) {
@@ -74,6 +120,8 @@ function modelChunks(text) {
     { type: 'finish', reason: { kind: 'stop' } },
   ]
 }
+
+const vocabJson = (vocabulary = [], phrases = []) => JSON.stringify({ vocabulary, phrases })
 
 async function harness(t, { maxTextChars = 6000, workbookPath } = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'translate-excel-test-'))
@@ -99,17 +147,39 @@ async function harness(t, { maxTextChars = 6000, workbookPath } = {}) {
       },
     },
     llm: {
-      async prepareCall(config, signal) {
-        calls.push({ config, signal })
+      async prepareCall(config, signal, configure) {
+        const controls = { maxTokens: config.maxTokens }
+        const selected = typeof configure === 'function'
+          ? configure(controls, { reasoning: { efforts: [{ id: 'low' }, { id: 'off' }, { id: 'high' }], defaultEffort: 'high' } })
+          : { ...controls, reasoningEffort: 'off' }
+        const preparedConfig = { ...config, ...selected }
+        calls.push({ config: preparedConfig, signal })
         const item = queue.shift()
         if (item instanceof Error) throw item
         return {
-          config: { ...config, reasoningEffort: 'off' },
+          config: preparedConfig,
           async *stream(options) {
             streams.push(options)
-            const chunks = typeof item === 'function'
-              ? (await item({ options, signal })) || []
-              : Array.isArray(item) ? item : modelChunks(item ?? '')
+            if (typeof item === 'function') {
+              const product = item({ options, signal })
+              if (product && typeof product[Symbol.asyncIterator] === 'function') {
+                for await (const chunk of product) {
+                  if (signal?.aborted) return
+                  await Promise.resolve()
+                  yield chunk
+                }
+                return
+              }
+              const result = await product
+              const chunks = Array.isArray(result) ? result : modelChunks(result ?? '')
+              for (const chunk of chunks) {
+                if (signal?.aborted) return
+                await Promise.resolve()
+                yield chunk
+              }
+              return
+            }
+            const chunks = Array.isArray(item) ? item : modelChunks(item ?? '')
             for (const chunk of chunks) {
               if (signal?.aborted) return
               await Promise.resolve()
@@ -128,22 +198,31 @@ async function harness(t, { maxTextChars = 6000, workbookPath } = {}) {
   assert.equal(routes[0].auth, 'required')
   const handler = routes[0].handler
   let closed = false
-  return {
+  const h = {
     directory, workbook, historyFile, routes, cleanup, queue, calls, streams, ctx, handler,
     state: () => call(handler, 'GET', '/state'),
-    translate: text => call(handler, 'POST', '/translate', { text }),
+    translate: text => callTranslation(handler, text),
+    backfill: async () => {
+      const request = makeRequest('POST', '/backfill-phonetics')
+      const response = makeResponse()
+      await handler(request, response)
+      await response.done
+      return parseTranslationResponse(response)
+    },
+    retry: id => call(handler, 'POST', '/retry-vocabulary', { id }),
     enqueue: (...items) => { queue.push(...items) },
+    /** Queue one streamed plain translation followed by one vocabulary JSON response. */
+    enqueuePair: (translation, vocabulary = vocabJson()) => { queue.push(translation, vocabulary) },
     close: () => {
       if (closed) return
       closed = true
       cleanup.reverse().forEach(dispose => dispose())
     },
   }
+  return h
 }
 
-const json = (translation, vocabulary = [], phrases = []) => JSON.stringify({ translation, vocabulary, phrases })
-
-test('live host workflow translates both directions, commits Excel, and returns history', async t => {
+test('streaming translates both directions in order, then commits Excel and history', async t => {
   const h = await harness(t)
   t.after(() => h.close())
   const original = await readFile(h.workbook)
@@ -157,40 +236,64 @@ test('live host workflow translates both directions, commits Excel, and returns 
   assert.deepEqual(initialState.json.history, [])
   assert.deepEqual(initialState.json.limits, { maxTextChars: 6000 })
 
-  h.enqueue(json(
+  h.enqueuePair(
     'Quantum workbookfixtureword supports workbook fixture phrase.',
-    [{ term: 'quantum', meaning: '量子' }, { term: 'workbookfixtureword', meaning: '工作簿测试词' }, { term: 'invented', meaning: '编造的' }],
-    [{ term: 'workbook fixture phrase', meaning: '工作簿测试短语' }],
-  ))
+    vocabJson(
+      [{ term: 'quantum', phonetic: '/ˈkwɑntəm/', meaning: '量子' }, { term: 'workbookfixtureword', phonetic: '/ˈwɜrkˌbʊkfɪkstʃərwɜrd/', meaning: '工作簿测试词' }, { term: 'invented', phonetic: '/ɪnˈvɛntəd/', meaning: '编造的' }],
+      [{ term: 'workbook fixture phrase', phonetic: '/ˈwɜrkˌbʊk ˈfɪkstʃər freɪz/', meaning: '工作簿测试短语' }],
+    ),
+  )
   const zh = await h.translate('量子纠缠是一种关键资源。')
   assert.equal(zh.status, 200)
-  assert.equal(zh.json.entry.sourceLang, 'zh')
-  assert.equal(zh.json.entry.targetLang, 'en')
-  assert.equal(zh.json.entry.translation, 'Quantum workbookfixtureword supports workbook fixture phrase.')
-  assert.equal(zh.json.entry.records.length, 3)
-  assert.equal(zh.json.entry.records.some(record => record.term === 'invented'), false)
+  assert.equal(zh.stream, true)
+  assert.equal(zh.headers['content-type'], 'application/x-ndjson; charset=utf-8')
+  assert.equal(zh.headers['cache-control'], 'no-store, no-transform')
+  assert.equal(zh.entry.sourceLang, 'zh')
+  assert.equal(zh.entry.targetLang, 'en')
+  assert.equal(zh.entry.translation, 'Quantum workbookfixtureword supports workbook fixture phrase.')
+  assert.equal(zh.entry.vocabStatus, 'saved')
+  assert.equal(zh.entry.records.length, 3)
+  assert.equal(zh.entry.records.some(record => record.term === 'invented'), false)
+  assert.equal(zh.entry.records.find(record => record.term === 'quantum').phonetic, '/ˈkwɑntəm/')
+  assert.equal(zh.entry.records.find(record => record.term === 'workbookfixtureword').phonetic, '/ˈwɜrkˌbʊkfɪkstʃərwɜrd/')
+  assert.equal(zh.entry.missingPhonetics, 2)
+  assert.deepEqual(zh.events.map(event => event.type), [
+    'start', 'translation_delta', 'translation_delta', 'translation_done', 'phase', 'completed',
+  ])
+  assert.equal(zh.events.find(event => event.type === 'phase').phase, 'saving')
+  assert.equal(h.calls.length, 2)
+  assert.equal(h.streams.length, 2)
   assert.equal(h.calls[0].config.provider, 'fixture-provider')
   assert.equal(h.calls[0].config.model, 'fixture-model')
-  assert.equal(h.streams[0].system, SYSTEM_PROMPT)
+  assert.equal(h.calls[0].config.reasoningEffort, 'off')
+  assert.equal(h.calls[1].config.reasoningEffort, 'off')
+  assert.equal(h.streams[0].system, TRANSLATION_SYSTEM_PROMPT)
+  assert.equal(h.streams[1].system, VOCABULARY_SYSTEM_PROMPT)
   assert.equal(h.streams[0].messages[0].role, 'user')
   assert.match(h.streams[0].messages[0].content[0].text, /量子纠缠是一种关键资源。/)
+  assert.match(h.streams[1].messages[0].content[0].text, /Quantum workbookfixtureword supports workbook fixture phrase\./)
+  assert.match(h.streams[1].messages[0].content[0].text, /translation 英文译文/)
+  assert.doesNotMatch(h.streams[0].system, /只返回一个 JSON 对象/)
+
   const afterZh = summarizeWorkbook(loadWorkbook(await readFile(h.workbook)))
   assert.equal(afterZh.vocabulary.count, before.vocabulary.count + 1)
   assert.equal(afterZh.phrases.count, before.phrases.count + 1)
   assert.ok(afterZh.phrases.lastRow > before.phrases.lastRow)
 
-  h.enqueue(json(
+  h.enqueuePair(
     '打开那扇门。',
-    [{ term: 'open', meaning: '打开' }, { term: 'door', meaning: '门' }],
-    [{ term: 'open the door', meaning: '打开门' }],
-  ))
+    vocabJson([{ term: 'open', phonetic: '/ˈoʊpən/', meaning: '打开' }, { term: 'door', phonetic: '/dɔr/', meaning: '门' }], [{ term: 'open the door', phonetic: '/ˈoʊpən ðə dɔr/', meaning: '打开门' }]),
+  )
   const en = await h.translate('Open the door.')
   assert.equal(en.status, 200)
-  assert.equal(en.json.entry.sourceLang, 'en')
-  assert.equal(en.json.entry.targetLang, 'zh')
-  assert.equal(en.json.entry.translation, '打开那扇门。')
-  assert.equal(en.json.entry.records.length, 3)
-  assert.equal(en.json.entry.records.find(record => record.term === 'open the door').sheet, 'phrases')
+  assert.equal(en.entry.sourceLang, 'en')
+  assert.equal(en.entry.targetLang, 'zh')
+  assert.equal(en.entry.translation, '打开那扇门。')
+  assert.equal(en.entry.vocabStatus, 'saved')
+  assert.equal(en.entry.records.length, 3)
+  assert.equal(en.entry.records.find(record => record.term === 'open the door').sheet, 'phrases')
+  assert.equal(en.entry.records.find(record => record.term === 'open the door').phonetic, '/ˈoʊpən ðə dɔr/')
+  assert.match(h.streams[3].messages[0].content[0].text, /input 英文原文/)
   const history = JSON.parse(await readFile(h.historyFile, 'utf8'))
   assert.equal(history.version, 1)
   assert.equal(history.entries.length, 2)
@@ -199,31 +302,80 @@ test('live host workflow translates both directions, commits Excel, and returns 
   assert.equal(state.json.history.length, 2)
   assert.equal(state.json.history[0].input, 'Open the door.')
   assert.equal(state.json.history[1].input, '量子纠缠是一种关键资源。')
-  assert.equal(state.json.workbook.stats.vocabulary.count, en.json.entry.stats.vocabulary.count)
+  assert.equal(state.json.workbook.stats.vocabulary.count, en.entry.stats.vocabulary.count)
+})
+
+test('the first translation delta is flushed while the model is still generating and before vocabulary work starts', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  let releaseFirst
+  const gate = new Promise(resolve => { releaseFirst = resolve })
+  let sawFirstDelta
+  const firstDelta = new Promise(resolve => { sawFirstDelta = resolve })
+  h.enqueue(async function* () {
+    yield { type: 'text-delta', index: 0, text: 'Quantum ' }
+    await gate
+    yield { type: 'text-delta', index: 0, text: 'result.' }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  })
+  h.enqueue(vocabJson([{ term: 'quantum', phonetic: '/ˈkwɑntəm/', meaning: '量子' }], []))
+  const request = makeRequest('POST', '/translate', { text: '量子结果。' })
+  let notified = false
+  const response = makeResponse((chunk) => {
+    if (notified) return
+    for (const event of parseEvents(chunk)) {
+      if (event.type === 'translation_delta') { notified = true; sawFirstDelta() }
+    }
+  })
+  const pending = h.handler(request, response)
+  await firstDelta
+  assert.equal(response.writableEnded, false, 'the stream stays open while the translation is still generating')
+  assert.equal(h.calls.length, 1, 'vocabulary model call has not started yet')
+  assert.equal(h.streams.length, 1)
+  const partialEvents = parseEvents(response.text())
+  assert.equal(partialEvents[0].type, 'start')
+  assert.deepEqual(partialEvents.at(-1), { type: 'translation_delta', text: 'Quantum ' })
+  assert.equal(partialEvents.some(event => event.type === 'translation_done' || event.type === 'completed'), false)
+  releaseFirst()
+  await pending
+  await response.done
+  const events = parseEvents(response.text())
+  assert.deepEqual(events.map(event => event.type), [
+    'start', 'translation_delta', 'translation_delta', 'translation_done', 'phase', 'completed',
+  ])
+  assert.equal(events.find(event => event.type === 'translation_done').translation, 'Quantum result.')
+  assert.equal(events.at(-1).entry.translation, 'Quantum result.')
+  assert.equal(h.calls.length, 2, 'vocabulary extraction starts only after translation_done')
+  assert.equal(h.streams[1].system, VOCABULARY_SYSTEM_PROMPT)
 })
 
 test('existing workbook entries increment instead of duplicating', async t => {
   const h = await harness(t)
   t.after(() => h.close())
   const baseline = summarizeWorkbook(loadWorkbook(await readFile(h.workbook)))
-  const output = json('Quantum entanglement stays robust.', [{ term: 'quantum', meaning: '量子' }, { term: 'entanglement', meaning: '纠缠' }], [{ term: 'quantum entanglement', meaning: '量子纠缠' }])
-  h.enqueue(output, output)
+  const translation = 'Quantum entanglement stays robust.'
+  const vocabulary = vocabJson(
+    [{ term: 'quantum', phonetic: '/ˈkwɑntəm/', meaning: '量子' }, { term: 'entanglement', phonetic: '/ɪnˈtæŋɡəlmənt/', meaning: '纠缠' }],
+    [{ term: 'quantum entanglement', phonetic: '/ˌkwɑntəm ɛnˈtæŋɡəlmənt/', meaning: '量子纠缠' }],
+  )
+  h.enqueuePair(translation, vocabulary)
+  h.enqueuePair(translation, vocabulary)
   const first = await h.translate('量子资源很有用。')
   const second = await h.translate('量子资源很有用。')
   assert.equal(first.status, 200)
   assert.equal(second.status, 200)
-  const vocabFirst = first.json.entry.records.find(record => record.term === 'quantum')
-  const vocabSecond = second.json.entry.records.find(record => record.term === 'quantum')
+  const vocabFirst = first.entry.records.find(record => record.term === 'quantum')
+  const vocabSecond = second.entry.records.find(record => record.term === 'quantum')
   assert.equal(vocabSecond.status, 'updated')
   assert.equal(vocabSecond.before, vocabFirst.after)
   assert.equal(vocabSecond.after, vocabFirst.after + 1)
-  const phraseFirst = first.json.entry.records.find(record => record.sheet === 'phrases')
-  const phraseSecond = second.json.entry.records.find(record => record.sheet === 'phrases')
+  const phraseFirst = first.entry.records.find(record => record.sheet === 'phrases')
+  const phraseSecond = second.entry.records.find(record => record.sheet === 'phrases')
   assert.equal(phraseSecond.status, 'updated')
   assert.equal(phraseSecond.after, phraseFirst.after + 1)
   const after = summarizeWorkbook(loadWorkbook(await readFile(h.workbook)))
   assert.equal(after.vocabulary.count, baseline.vocabulary.count)
-  assert.ok(after.phrases.count >= baseline.phrases.count && after.phrases.count <= baseline.phrases.count + 1)
+  assert.equal(after.phrases.count, baseline.phrases.count)
 })
 
 test('input validation and HTTP method errors are explicit and do not call the model', async t => {
@@ -231,13 +383,14 @@ test('input validation and HTTP method errors are explicit and do not call the m
   t.after(() => h.close())
   const empty = await h.translate('   \n ')
   assert.equal(empty.status, 400)
-  assert.equal(empty.json.error.code, 'EMPTY_INPUT')
+  assert.equal(empty.stream, false)
+  assert.equal(empty.error.code, 'EMPTY_INPUT')
   const unsupported = await h.translate('12345 !!!')
   assert.equal(unsupported.status, 400)
-  assert.equal(unsupported.json.error.code, 'UNSUPPORTED_LANGUAGE')
+  assert.equal(unsupported.error.code, 'UNSUPPORTED_LANGUAGE')
   const tooLong = await h.translate('中'.repeat(51))
   assert.equal(tooLong.status, 400)
-  assert.equal(tooLong.json.error.code, 'INPUT_TOO_LONG')
+  assert.equal(tooLong.error.code, 'INPUT_TOO_LONG')
   assert.equal(h.calls.length, 0)
   const method = await call(h.handler, 'POST', '/state', {})
   assert.equal(method.status, 405)
@@ -252,54 +405,156 @@ test('input validation and HTTP method errors are explicit and do not call the m
   const malformed = await call(h.handler, 'POST', '/translate', '{bad json')
   assert.equal(malformed.status, 400)
   assert.equal(malformed.json.error.code, 'INVALID_REQUEST')
+  const badRetry = await call(h.handler, 'POST', '/retry-vocabulary', {})
+  assert.equal(badRetry.status, 400)
+  assert.equal(badRetry.json.error.code, 'INVALID_REQUEST')
 })
 
-test('a malformed first model answer is retried once, then succeeds', async t => {
+test('a malformed first vocabulary answer is retried once after the translation is already delivered', async t => {
   const h = await harness(t)
   t.after(() => h.close())
-  h.enqueue('This is not JSON at all.', json('Hello, world.', [{ term: 'world', meaning: '世界' }], []))
+  h.enqueue('Hello, world.')
+  h.enqueue('This is not JSON at all.')
+  h.enqueue(vocabJson([{ term: 'world', phonetic: '/wɜrld/', meaning: '世界' }], []))
   const result = await h.translate('你好，世界。')
   assert.equal(result.status, 200)
-  assert.equal(result.json.entry.translation, 'Hello, world.')
-  assert.equal(result.json.entry.records.length, 1)
-  assert.equal(h.calls.length, 2)
-  assert.equal(result.json.entry.records[0].term, 'world')
+  assert.equal(result.entry.translation, 'Hello, world.')
+  assert.equal(result.entry.vocabStatus, 'saved')
+  assert.equal(result.entry.records.length, 1)
+  assert.equal(result.entry.records[0].term, 'world')
+  assert.equal(h.calls.length, 3)
+  assert.deepEqual(result.events.filter(event => event.type === 'translation_delta').map(event => event.text), ['Hello,', ' world.'])
+  assert.equal(result.events.findIndex(event => event.type === 'translation_done') < result.events.findIndex(event => event.type === 'completed'), true)
 })
 
-test('model failure and repeatedly unusable output never modify the workbook', async t => {
+test('translation failure before any completed translation emits an error event and never touches Excel or history', async t => {
   const h = await harness(t)
   t.after(() => h.close())
   const original = await readFile(h.workbook)
-  h.enqueue('bad', 'still not JSON')
-  const bad = await h.translate('你好，世界。')
-  assert.equal(bad.status, 502)
-  assert.equal(bad.json.error.code, 'MODEL_BAD_OUTPUT')
-  assert.deepEqual(await readFile(h.workbook), original)
-  assert.equal(h.calls.length, 2)
   h.enqueue([{ type: 'finish', reason: { kind: 'error', failure: { message: 'fixture failure' } } }])
-  const failed = await h.translate('Hello there.')
-  assert.equal(failed.status, 502)
-  assert.equal(failed.json.error.code, 'MODEL_FAILED')
+  const result = await h.translate('Hello there.')
+  assert.equal(result.status, 200)
+  assert.equal(result.stream, true)
+  assert.equal(result.entry, undefined)
+  assert.equal(result.error.code, 'MODEL_FAILED')
+  assert.deepEqual(result.events.map(event => event.type), ['start', 'error'])
+  assert.equal(h.calls.length, 1)
   assert.deepEqual(await readFile(h.workbook), original)
-  assert.equal(h.calls.length, 3)
   const state = await h.state()
   assert.deepEqual(state.json.history, [])
 })
 
-test('a truncated model response is reported specifically and not retried', async t => {
+test('a truncated translation is reported specifically and not retried', async t => {
   const h = await harness(t)
   t.after(() => h.close())
   const original = await readFile(h.workbook)
   h.enqueue([
-    { type: 'text-delta', index: 0, text: '{"translation":"This response was cut' },
+    { type: 'text-delta', index: 0, text: 'This response was cut' },
     { type: 'finish', reason: { kind: 'max-tokens' } },
   ])
   const result = await h.translate('请翻译这段很长的文字。')
-  assert.equal(result.status, 502)
-  assert.equal(result.json.error.code, 'MODEL_TRUNCATED')
-  assert.match(result.json.error.message, /缩短原文/)
+  assert.equal(result.status, 200)
+  assert.equal(result.error.code, 'MODEL_TRUNCATED')
+  assert.equal(result.entry, undefined)
   assert.equal(h.calls.length, 1)
   assert.deepEqual(await readFile(h.workbook), original)
+  assert.deepEqual(result.events.filter(event => event.type === 'translation_delta').map(event => event.text), ['This response was cut'])
+})
+
+test('vocabulary failure after translation was shown keeps the translation as a retryable partial record', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  const original = await readFile(h.workbook)
+  h.enqueue('Quantum entanglement stays robust.')
+  h.enqueue('bad')
+  h.enqueue('still bad')
+  const partial = await h.translate('量子纠缠仍然稳健。')
+  assert.equal(partial.status, 200)
+  assert.equal(partial.entry.translation, 'Quantum entanglement stays robust.')
+  assert.equal(partial.entry.vocabStatus, 'failed')
+  assert.equal(partial.entry.vocabError.code, 'MODEL_BAD_OUTPUT')
+  assert.deepEqual(partial.entry.records, [])
+  assert.equal(partial.events.find(event => event.type === 'translation_done').translation, 'Quantum entanglement stays robust.')
+  assert.equal(partial.events.at(-1).type, 'completed')
+  assert.equal(partial.events.some(event => event.type === 'phase'), false)
+  assert.equal(h.calls.length, 3)
+  assert.deepEqual(await readFile(h.workbook), original)
+  const state = await h.state()
+  assert.equal(state.json.history.length, 1)
+  assert.equal(state.json.history[0].id, partial.entry.id)
+  assert.equal(state.json.history[0].vocabStatus, 'failed')
+})
+
+test('a truncated vocabulary response is kept partial and no workbook write happens', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  const original = await readFile(h.workbook)
+  h.enqueue('Hello, world.')
+  h.enqueue([
+    { type: 'text-delta', index: 0, text: '{"vocabulary":[{"term":"world"' },
+    { type: 'finish', reason: { kind: 'max-tokens' } },
+  ])
+  const partial = await h.translate('你好，世界。')
+  assert.equal(partial.entry.translation, 'Hello, world.')
+  assert.equal(partial.entry.vocabStatus, 'failed')
+  assert.equal(partial.entry.vocabError.code, 'MODEL_TRUNCATED')
+  assert.equal(h.calls.length, 2)
+  assert.deepEqual(await readFile(h.workbook), original)
+})
+
+test('retry-vocabulary reuses the shown translation, writes once, and is idempotent', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  h.enqueue('Quantum entanglement stays robust.')
+  h.enqueue('bad')
+  h.enqueue('still bad')
+  const partial = await h.translate('量子纠缠仍然稳健。')
+  assert.equal(partial.entry.vocabStatus, 'failed')
+  const id = partial.entry.id
+  const goodVocabulary = vocabJson(
+    [{ term: 'quantum', phonetic: '/ˈkwɑntəm/', meaning: '量子' }, { term: 'entanglement', phonetic: '/ɪnˈtæŋɡəlmənt/', meaning: '纠缠' }],
+    [{ term: 'quantum entanglement', phonetic: '/ˌkwɑntəm ɛnˈtæŋɡəlmənt/', meaning: '量子纠缠' }],
+  )
+  h.enqueue(goodVocabulary)
+  const retried = await h.retry(id)
+  assert.equal(retried.status, 200)
+  assert.equal(retried.json.entry.id, id)
+  assert.equal(retried.json.entry.createdAt, partial.entry.createdAt)
+  assert.equal(retried.json.entry.vocabStatus, 'saved')
+  assert.equal(retried.json.entry.vocabError, undefined)
+  assert.equal(retried.json.entry.records.length, 3)
+  assert.equal(h.calls.length, 4)
+  const afterFirstRetry = summarizeWorkbook(loadWorkbook(await readFile(h.workbook)))
+  const beforeSecondRetry = await readFile(h.workbook)
+  const again = await h.retry(id)
+  assert.equal(again.status, 200)
+  assert.equal(again.json.entry.vocabStatus, 'saved')
+  assert.equal(h.calls.length, 4, 'an already-saved record is not extracted or counted again')
+  assert.deepEqual(await readFile(h.workbook), beforeSecondRetry)
+  assert.equal(summarizeWorkbook(loadWorkbook(beforeSecondRetry)).vocabulary.count, afterFirstRetry.vocabulary.count)
+  const history = JSON.parse(await readFile(h.historyFile, 'utf8'))
+  assert.equal(history.entries.length, 1)
+  assert.equal(history.entries[0].vocabStatus, 'saved')
+  assert.equal(history.entries[0].records.length, 3)
+})
+
+test('an Excel failure after the translation was shown also yields a retryable partial record', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  h.enqueue('Quantum result.')
+  h.enqueue(async () => {
+    await unlink(h.workbook)
+    return vocabJson([{ term: 'quantum', phonetic: '/ˈkwɑntəm/', meaning: '量子' }], [])
+  })
+  const partial = await h.translate('量子结果。')
+  assert.equal(partial.entry.translation, 'Quantum result.')
+  assert.equal(partial.entry.vocabStatus, 'failed')
+  assert.equal(partial.entry.vocabError.code, 'WORKBOOK_MISSING')
+  assert.equal(partial.entry.records.length, 0)
+  await assert.rejects(readFile(h.workbook), error => error.code === 'ENOENT')
+  const state = await h.state()
+  assert.equal(state.status, 503)
+  assert.equal(state.json.error.code, 'WORKBOOK_MISSING')
 })
 
 test('a closed HTTP connection aborts the model call before it can touch Excel or history', async t => {
@@ -350,10 +605,10 @@ test('unloading aborts an active model call and rejects queued work before commi
   assert.equal(h.calls.length, 1, 'the second request is still waiting in the queue')
   h.close()
   const [firstResult, secondResult] = await Promise.all([first, second])
-  assert.equal(firstResult.status, 503)
-  assert.equal(firstResult.json.error.code, 'PLUGIN_DISPOSED')
+  assert.equal(firstResult.status, 200)
+  assert.equal(firstResult.error.code, 'PLUGIN_DISPOSED')
   assert.equal(secondResult.status, 503)
-  assert.equal(secondResult.json.error.code, 'PLUGIN_DISPOSED')
+  assert.equal(secondResult.error.code, 'PLUGIN_DISPOSED')
   assert.equal(h.calls.length, 1, 'queued work never starts the model after unload')
   assert.deepEqual(await readFile(h.workbook), original)
   await assert.rejects(readFile(h.historyFile, 'utf8'), error => error.code === 'ENOENT')
@@ -365,10 +620,11 @@ test('a corrupt history file is preserved while committed translations still suc
   await mkdir(path.dirname(h.historyFile), { recursive: true })
   const corrupt = '{this is not valid history'
   await writeFile(h.historyFile, corrupt, 'utf8')
-  h.enqueue(json('Hello, world.', [{ term: 'world', meaning: '世界' }], []))
+  h.enqueuePair('Hello, world.', vocabJson([{ term: 'world', phonetic: '/wɜrld/', meaning: '世界' }], []))
   const result = await h.translate('你好，世界。')
   assert.equal(result.status, 200)
-  assert.equal(result.json.entry.translation, 'Hello, world.')
+  assert.equal(result.entry.translation, 'Hello, world.')
+  assert.equal(result.entry.vocabStatus, 'saved')
   assert.equal(await readFile(h.historyFile, 'utf8'), corrupt, 'the damaged file must not be overwritten')
   const state = await h.state()
   assert.equal(state.status, 200)
@@ -398,13 +654,55 @@ test('a missing workbook yields a clear state error', async t => {
   assert.equal(state.json.error.code, 'WORKBOOK_MISSING')
 })
 
+test('backfill-phonetics fills only blank IPA cells in streamed batches and leaves counts and history untouched', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  const initial = await h.state()
+  assert.equal(initial.json.workbook.stats.vocabulary.count, 10)
+  assert.equal(initial.json.workbook.stats.phrases.count, 6)
+  assert.equal(initial.json.workbook.missingPhonetics, 2)
+  assert.deepEqual(initial.json.history, [])
+  h.enqueue(JSON.stringify({ phonetics: [
+    { id: '0', phonetic: '[ˌpi di ˈɛfs]' },
+    { id: '1', phonetic: '/nu ˈmɛθəd/' },
+  ] }))
+  const result = await h.backfill()
+  assert.equal(result.status, 200)
+  assert.equal(result.stream, true)
+  assert.deepEqual(result.events.map(event => event.type), ['start', 'progress', 'completed'])
+  assert.equal(result.completed.ok, true)
+  assert.equal(result.completed.total, 2)
+  assert.equal(result.completed.updated, 2)
+  assert.equal(result.completed.remaining, 0)
+  assert.equal(result.completed.stats.vocabulary.count, 10)
+  assert.equal(result.completed.stats.phrases.count, 6)
+  assert.equal(h.calls.length, 1)
+  assert.equal(h.streams[0].system, PHONETICS_SYSTEM_PROMPT)
+  assert.match(h.streams[0].messages[0].content[0].text, /0\tPDFs/)
+  assert.match(h.streams[0].messages[0].content[0].text, /1\tnew method/)
+  const updated = loadWorkbook(await readFile(h.workbook))
+  assert.equal(updated.sheets.get('vocabulary').lookup.get('pdfs').phonetic, '/ˌpi di ˈɛfs/')
+  assert.equal(updated.sheets.get('phrases').lookup.get('new method').phonetic, '/nu ˈmɛθəd/')
+  assert.equal(updated.sheets.get('vocabulary').lookup.get('quantum').phonetic, '/ˈkwɑntəm/')
+  assert.deepEqual(missingPhoneticEntries(updated), [])
+  assert.deepEqual(summarizeWorkbook(updated), initial.json.workbook.stats)
+  const afterward = await h.state()
+  assert.equal(afterward.json.workbook.missingPhonetics, 0)
+  assert.deepEqual(afterward.json.history, [])
+  const again = await h.backfill()
+  assert.deepEqual(again.events.map(event => event.type), ['start', 'completed'])
+  assert.equal(again.completed.total, 0)
+  assert.equal(again.completed.updated, 0)
+  assert.equal(h.calls.length, 1, 'nothing to do does not call the model again')
+})
+
 test('history is capped to the configured limit', async t => {
   const h = await harness(t)
   t.after(() => h.close())
   for (let i = 0; i < 6; i += 1) {
-    h.enqueue(json('Hello world.', [], []))
+    h.enqueuePair('Hello world.')
     const result = await h.translate(`你好世界${i}。`)
-    assert.equal(result.status, 200)
+    assert.equal(result.entry.vocabStatus, 'saved')
   }
   const history = JSON.parse(await readFile(h.historyFile, 'utf8'))
   assert.equal(history.entries.length, 5)

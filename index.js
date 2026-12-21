@@ -2,8 +2,9 @@
  * Translate · Excel vocabulary — DSH Host half.
  *
  * The browser half is a separate static module (client.js). This half owns
- * the model call, vocabulary validation, surgical XLSX updates, local
- * conversation history, and the owner-only HTTP bridge consumed by the page.
+ * the two-stage model calls (streamed plain translation, then vocabulary JSON),
+ * surgical XLSX updates, local conversation history, and the owner-only HTTP
+ * bridge consumed by the page.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises'
@@ -12,11 +13,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PluginError } from './lib/errors.js'
 import {
-  SYSTEM_PROMPT, DEFAULT_LIMITS, detectDirection, buildUserPrompt, createBoundary,
-  parseModelResult, validateTranslation, prepareProposals,
+  TRANSLATION_SYSTEM_PROMPT, VOCABULARY_SYSTEM_PROMPT, PHONETICS_SYSTEM_PROMPT, DEFAULT_LIMITS,
+  detectDirection, buildTranslationUserPrompt, buildVocabularyUserPrompt, buildPhoneticsUserPrompt,
+  createBoundary, parseVocabularyResult, parsePhoneticResult, normalizePhonetic,
+  validateTranslation, prepareProposals,
 } from './lib/translation.js'
 import {
-  WorkbookError, loadWorkbook, summarizeWorkbook, applyProposals,
+  WorkbookError, loadWorkbook, summarizeWorkbook, applyProposals, applyPhoneticUpdates,
+  missingPhoneticEntries, normalizeTerm,
 } from './lib/workbook.js'
 
 export const inject = ['webServer', 'llm', 'agentDefaultModel']
@@ -121,6 +125,25 @@ function sendJson(response, status, payload) {
   response.end(body)
 }
 
+function beginNdjson(response) {
+  response.statusCode = 200
+  response.setHeader('content-type', 'application/x-ndjson; charset=utf-8')
+  response.setHeader('cache-control', 'no-store, no-transform')
+  response.setHeader('x-content-type-options', 'nosniff')
+  response.setHeader('x-accel-buffering', 'no')
+  response.flushHeaders?.()
+}
+
+function writeStreamEvent(response, event) {
+  if (response.writableEnded || response.destroyed) return false
+  try {
+    response.write(`${JSON.stringify(event)}\n`)
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function readJsonBody(request) {
   const contentType = String(request.headers['content-type'] || '').toLowerCase()
   if (!contentType.startsWith('application/json')) {
@@ -153,9 +176,7 @@ function errorStatus(error) {
 
 function publicError(error) {
   if (error instanceof PluginError) return { code: error.code, message: error.message }
-  if (error instanceof WorkbookError) {
-    return { code: error.code, message: error.message }
-  }
+  if (error instanceof WorkbookError) return { code: error.code, message: error.message }
   return { code: 'INTERNAL', message: '插件内部错误，请重试。' }
 }
 
@@ -185,15 +206,18 @@ export function apply(ctx, config = {}) {
       throw new PluginError('WORKBOOK_READ_FAILED', '无法读取词汇表，请确认文件可访问。', 503)
     }
     let stats
+    let missingPhonetics
     try {
-      stats = summarizeWorkbook(loadWorkbook(buffer))
+      const workbook = loadWorkbook(buffer)
+      stats = summarizeWorkbook(workbook)
+      missingPhonetics = missingPhoneticEntries(workbook).length
     } catch (error) {
       if (error instanceof WorkbookError) throw new PluginError(error.code, error.message, 422)
       throw error
     }
     let mtimeMs = Date.now()
     try { mtimeMs = (await stat(settings.workbookPath)).mtimeMs } catch { /* use fallback */ }
-    return { buffer, stats, mtimeMs, sha256: sha256Hex(buffer) }
+    return { buffer, stats, mtimeMs, sha256: sha256Hex(buffer), missingPhonetics }
   }
 
   async function readHistory() {
@@ -221,6 +245,13 @@ export function apply(ctx, config = {}) {
     await atomicWriteFile(settings.historyFile, Buffer.from(`${JSON.stringify({ version: 1, entries }, null, 2)}\n`, 'utf8'))
   }
 
+  async function appendHistoryEntry(entry) {
+    const history = await readHistory()
+    history.push(entry)
+    if (history.length > settings.historyLimit) history.splice(0, history.length - settings.historyLimit)
+    await writeHistory(history)
+  }
+
   function workbookPayload(stats) {
     return { name: path.basename(settings.workbookPath), stats }
   }
@@ -238,7 +269,10 @@ export function apply(ctx, config = {}) {
       }
       return {
         ok: true,
-        workbook: { ...workbookPayload(snapshot.stats), updatedAt: new Date(snapshot.mtimeMs).toISOString() },
+        workbook: {
+          ...workbookPayload(snapshot.stats), updatedAt: new Date(snapshot.mtimeMs).toISOString(),
+          missingPhonetics: snapshot.missingPhonetics,
+        },
         limits: { maxTextChars: settings.maxTextChars },
         history: history.slice().reverse(),
       }
@@ -250,7 +284,8 @@ export function apply(ctx, config = {}) {
     if (signal?.aborted) throw new PluginError('REQUEST_CANCELLED', '请求已取消。', 499)
   }
 
-  async function requestModel(text, direction, clientSignal) {
+  /** One model call. Translation deltas are forwarded synchronously as they arrive. */
+  async function callModel({ system, user, clientSignal, onTextDelta }) {
     throwIfCancelled(clientSignal)
     let selection
     try {
@@ -261,8 +296,6 @@ export function apply(ctx, config = {}) {
     if (!selection || typeof selection.provider !== 'string' || typeof selection.model !== 'string') {
       throw new PluginError('MODEL_UNAVAILABLE', '当前没有可用的默认模型，请先在 DSH 中选择模型。', 503)
     }
-    const boundary = createBoundary(text)
-    const userPrompt = buildUserPrompt(text, direction, boundary)
     const controller = new AbortController()
     activeRequests.add(controller)
     let timedOut = false
@@ -284,7 +317,16 @@ export function apply(ctx, config = {}) {
           provider: selection.provider,
           model: selection.model,
           maxTokens: settings.maxOutputTokens,
-        }, controller.signal)
+        }, controller.signal, (controls, model) => {
+          // Translation and vocabulary extraction are deterministic conversion
+          // tasks, not open-ended reasoning. Prefer the fastest effort the
+          // selected model actually advertises; leave non-reasoning models alone.
+          const efforts = Array.isArray(model?.reasoning?.efforts) ? model.reasoning.efforts : []
+          const fastest = ['off', 'none', 'minimal', 'low']
+            .map(id => efforts.find(effort => effort.id === id))
+            .find(Boolean)
+          return fastest ? { ...controls, reasoningEffort: fastest.id } : controls
+        })
       } catch (error) {
         if (controller.signal.aborted) throw abortedError()
         if (disposed) throw new PluginError('PLUGIN_DISPOSED', '翻译插件已停用，请重新打开翻译页面。', 503)
@@ -297,13 +339,18 @@ export function apply(ctx, config = {}) {
       try {
         for await (const chunk of prepared.stream({
           ...prepared.config,
-          system: SYSTEM_PROMPT,
-          messages: [{ role: 'user', content: [{ type: 'text', text: userPrompt }] }],
+          system,
+          messages: [{ role: 'user', content: [{ type: 'text', text: user }] }],
           signal: controller.signal,
         })) {
-          if (chunk.type === 'text-delta') output += chunk.text
-          else if (chunk.type === 'block-end' && chunk.block?.type === 'text') blockOutput += chunk.block.text
-          else if (chunk.type === 'finish') finish = chunk.reason
+          if (chunk.type === 'text-delta') {
+            output += chunk.text
+            if (onTextDelta && chunk.text) onTextDelta(chunk.text)
+          } else if (chunk.type === 'block-end' && chunk.block?.type === 'text') {
+            blockOutput += chunk.block.text
+          } else if (chunk.type === 'finish') {
+            finish = chunk.reason
+          }
         }
       } catch (error) {
         if (controller.signal.aborted) throw abortedError()
@@ -335,26 +382,216 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  async function translateWithModel(text, direction, clientSignal) {
+  async function translateTextWithModel(text, direction, clientSignal, emit) {
+    throwIfCancelled(clientSignal)
+    const boundary = createBoundary(text)
+    const raw = await callModel({
+      system: TRANSLATION_SYSTEM_PROMPT,
+      user: buildTranslationUserPrompt(text, direction, boundary),
+      clientSignal,
+      onTextDelta: (delta) => emit({ type: 'translation_delta', text: delta }),
+    })
+    throwIfCancelled(clientSignal)
+    return validateTranslation(raw.trim(), direction)
+  }
+
+  async function extractVocabularyWithModel(input, translation, direction, clientSignal) {
     let lastError
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      throwIfCancelled(clientSignal)
+      const boundary = createBoundary(`${input}\n${translation}`)
+      const raw = await callModel({
+        system: VOCABULARY_SYSTEM_PROMPT,
+        user: buildVocabularyUserPrompt(input, translation, direction, boundary),
+        clientSignal,
+      })
       try {
-        throwIfCancelled(clientSignal)
-        const raw = await requestModel(text, direction, clientSignal)
-        const parsed = parseModelResult(raw)
-        validateTranslation(parsed.translation, direction)
-        return parsed
+        return parseVocabularyResult(raw)
       } catch (error) {
         lastError = error
         const retryable = error instanceof PluginError && error.code === 'MODEL_BAD_OUTPUT'
         if (!retryable || attempt === 1) throw error
-        logWarning('Model output was unusable; retrying once.')
+        logWarning('Vocabulary output was unusable; retrying once.')
       }
     }
     throw lastError
   }
 
-  async function translate(input, clientSignal) {
+  async function extractPhoneticsBatch(items, clientSignal) {
+    let lastError
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      throwIfCancelled(clientSignal)
+      const boundary = createBoundary(items.map(item => item.term).join('\n'))
+      const raw = await callModel({
+        system: PHONETICS_SYSTEM_PROMPT,
+        user: buildPhoneticsUserPrompt(items, boundary),
+        clientSignal,
+      })
+      try {
+        const responses = parsePhoneticResult(raw)
+        const requested = new Map(items.map(item => [item.id, item]))
+        const valid = new Map()
+        for (const entry of responses) {
+          if (!entry || typeof entry.id !== 'string' || typeof entry.phonetic !== 'string') continue
+          if (!requested.has(entry.id) || valid.has(entry.id)) continue
+          const phonetic = normalizePhonetic(entry.phonetic)
+          if (phonetic) valid.set(entry.id, phonetic)
+        }
+        if (valid.size === 0) throw new PluginError('MODEL_BAD_OUTPUT', '模型没有返回可用的音标，请重试。', 502)
+        return valid
+      } catch (error) {
+        lastError = error
+        const retryable = error instanceof PluginError && error.code === 'MODEL_BAD_OUTPUT'
+        if (!retryable || attempt === 1) throw error
+        logWarning('Phonetics output was unusable; retrying once.')
+      }
+    }
+    throw lastError
+  }
+
+  /**
+   * One-time / on-demand backfill for old rows with an empty 英语音标 cell.
+   * Only blank phonetic cells are written; counts and other columns are untouched.
+   */
+  async function backfillPhonetics(clientSignal, emit) {
+    return exclusive(async () => {
+      throwIfCancelled(clientSignal)
+      const snapshot = await readWorkbookSnapshot()
+      const workbook = loadWorkbook(snapshot.buffer)
+      const missing = missingPhoneticEntries(workbook)
+      const total = missing.length
+      emit({ type: 'start', total })
+      if (total === 0) return { ok: true, total: 0, updated: 0, remaining: 0, stats: snapshot.stats }
+
+      const keyOf = item => `${item.kind}\u0000${normalizeTerm(item.term)}`
+      const items = missing.map((item, index) => ({ id: String(index), kind: item.kind, term: item.term }))
+      const collected = new Map()
+      let pending = items
+      let lastError
+      const BATCH_SIZE = 30
+      const CONCURRENCY = 3
+      const MAX_ROUNDS = 3
+      for (let round = 0; round < MAX_ROUNDS && pending.length > 0; round += 1) {
+        throwIfCancelled(clientSignal)
+        const batches = []
+        for (let index = 0; index < pending.length; index += BATCH_SIZE) batches.push(pending.slice(index, index + BATCH_SIZE))
+        const stillMissing = []
+        for (let wave = 0; wave < batches.length; wave += CONCURRENCY) {
+          throwIfCancelled(clientSignal)
+          const group = batches.slice(wave, wave + CONCURRENCY)
+          const settled = await Promise.all(group.map(async (batch) => {
+            try {
+              return { batch, got: await extractPhoneticsBatch(batch, clientSignal) }
+            } catch (error) {
+              if (error instanceof PluginError && (error.code === 'REQUEST_CANCELLED' || error.code === 'PLUGIN_DISPOSED')) throw error
+              if (clientSignal?.aborted) throw new PluginError('REQUEST_CANCELLED', '请求已取消。', 499)
+              if (disposed) throw new PluginError('PLUGIN_DISPOSED', '翻译插件已停用，请重新打开翻译页面。', 503)
+              return { batch, got: new Map(), error }
+            }
+          }))
+          for (const { batch, got, error } of settled) {
+            if (error) {
+              lastError = error
+              logWarning('Phonetics batch failed:', error?.message || error)
+            }
+            for (const item of batch) {
+              const phonetic = got.get(item.id)
+              if (phonetic) collected.set(keyOf(item), phonetic)
+              else stillMissing.push(item)
+            }
+          }
+          emit({ type: 'progress', updated: collected.size, total })
+        }
+        pending = stillMissing
+        if (pending.length > 0) logWarning(`Phonetics backfill round ${round + 1}: ${pending.length} items still need a value.`)
+      }
+
+      if (collected.size === 0 && pending.length > 0) {
+        if (lastError instanceof PluginError) throw lastError
+        throw new PluginError('MODEL_FAILED', '翻译模型调用失败，请稍后重试。', 502)
+      }
+      throwIfCancelled(clientSignal)
+      const latest = await readWorkbookSnapshot()
+      throwIfCancelled(clientSignal)
+      const latestWorkbook = loadWorkbook(latest.buffer)
+      const updates = []
+      for (const item of items) {
+        const phonetic = collected.get(keyOf(item))
+        if (phonetic) updates.push({ kind: item.kind, term: item.term, phonetic })
+      }
+      let applied
+      try {
+        applied = applyPhoneticUpdates(latestWorkbook, updates)
+      } catch (error) {
+        if (error instanceof WorkbookError) throw new PluginError(error.code, error.message, 422)
+        throw error
+      }
+      if (applied.buffer) {
+        try {
+          await atomicWriteFile(settings.workbookPath, applied.buffer, { expectedHash: latest.sha256 })
+        } catch (error) {
+          if (error instanceof PluginError) throw error
+          logWarning('Workbook phonetic write failed:', error?.message || error)
+          throw new PluginError('WORKBOOK_WRITE_FAILED', '无法写入词汇表，请关闭正在占用该文件的 Excel 窗口并确认目录可写后重试。', 503)
+        }
+      }
+      const remaining = missingPhoneticEntries(latestWorkbook).length
+      const stats = applied.updated > 0 ? summarizeWorkbook(latestWorkbook) : latest.stats
+      return { ok: true, total, updated: applied.updated, remaining, stats }
+    })
+  }
+
+  /** Apply already-validated vocabulary suggestions and commit the workbook. */
+  async function commitVocabulary({ input, translation, direction, suggestions, clientSignal, onSaving }) {
+    throwIfCancelled(clientSignal)
+    const proposals = prepareProposals(suggestions, direction, input, translation, settings)
+    if (proposals.length > 0 && onSaving) onSaving()
+    const latest = await readWorkbookSnapshot()
+    throwIfCancelled(clientSignal)
+    if (proposals.length === 0) return { records: [], stats: latest.stats, missingPhonetics: latest.missingPhonetics }
+    let result
+    try {
+      const workbook = loadWorkbook(latest.buffer)
+      result = applyProposals(workbook, proposals)
+    } catch (error) {
+      if (error instanceof WorkbookError) throw new PluginError(error.code, error.message, 422)
+      throw error
+    }
+    if (!result.buffer) throw new PluginError('WORKBOOK_WRITE_FAILED', '未能生成词汇表更新。', 500)
+    try {
+      await atomicWriteFile(settings.workbookPath, result.buffer, { expectedHash: latest.sha256 })
+    } catch (error) {
+      if (error instanceof PluginError) throw error
+      logWarning('Workbook write failed:', error?.message || error)
+      throw new PluginError('WORKBOOK_WRITE_FAILED', '无法写入词汇表，请关闭正在占用该文件的 Excel 窗口并确认目录可写后重试。', 503)
+    }
+    return { records: result.records, stats: result.stats, missingPhonetics: result.missingPhonetics }
+  }
+
+  function makeEntry({ direction, input, translation, records, stats, missingPhonetics, vocabStatus = 'saved', vocabError }) {
+    return {
+      id: randomUUID(),
+      createdAt: new Date().toISOString(),
+      sourceLang: direction.sourceLang,
+      targetLang: direction.targetLang,
+      input,
+      translation,
+      records,
+      stats,
+      ...(typeof missingPhonetics === 'number' ? { missingPhonetics } : {}),
+      vocabStatus,
+      ...(vocabError ? { vocabError } : {}),
+      workbook: path.basename(settings.workbookPath),
+    }
+  }
+
+  /**
+   * Stream a translation, then run vocabulary extraction and Excel commit.
+   * Errors before translation_done reject (the UI shows a normal failure).
+   * Errors after the translation is on screen produce a saved partial history
+   * record with vocabStatus=failed so the UI can keep the translation and retry.
+   */
+  async function translateStream(input, clientSignal, emit) {
     if (typeof input?.text !== 'string') throw new PluginError('EMPTY_INPUT', '请输入要翻译的中文或英文。', 400)
     const text = input.text.normalize('NFC').replace(/\r\n?/g, '\n').trim()
     if (text === '') throw new PluginError('EMPTY_INPUT', '请输入要翻译的中文或英文。', 400)
@@ -362,70 +599,185 @@ export function apply(ctx, config = {}) {
       throw new PluginError('INPUT_TOO_LONG', `单次最多支持 ${settings.maxTextChars} 个字符，请分段后重试。`, 400)
     }
     const direction = detectDirection(text)
-    if (!direction) {
-      throw new PluginError('UNSUPPORTED_LANGUAGE', '未检测到中文或英文，请输入完整的句子。', 400)
-    }
+    if (!direction) throw new PluginError('UNSUPPORTED_LANGUAGE', '未检测到中文或英文，请输入完整的句子。', 400)
+
     return exclusive(async () => {
       throwIfCancelled(clientSignal)
       // Fail before spending a model call when the workbook is missing, locked
       // for reading or no longer follows the expected two-table format.
-      await readWorkbookSnapshot()
+      const initialSnapshot = await readWorkbookSnapshot()
       throwIfCancelled(clientSignal)
-      const parsed = await translateWithModel(text, direction, clientSignal)
+      emit({ type: 'start', sourceLang: direction.sourceLang, targetLang: direction.targetLang, directionCode: direction.code })
+      const translation = await translateTextWithModel(text, direction, clientSignal, emit)
       throwIfCancelled(clientSignal)
-      const proposals = prepareProposals(parsed, direction, text, settings)
+      emit({ type: 'translation_done', translation })
 
-      // Re-read after the model call so edits made in Excel meanwhile survive.
-      let committed = { stats: undefined, records: [] }
-      let latest
-      if (proposals.length > 0) {
-        latest = await readWorkbookSnapshot()
-        throwIfCancelled(clientSignal)
-        let result
-        try {
-          const workbook = loadWorkbook(latest.buffer)
-          result = applyProposals(workbook, proposals)
-        } catch (error) {
-          if (error instanceof WorkbookError) throw new PluginError(error.code, error.message, 422)
-          throw error
-        }
-        if (!result.buffer) throw new PluginError('WORKBOOK_WRITE_FAILED', '未能生成词汇表更新。', 500)
-        try {
-          await atomicWriteFile(settings.workbookPath, result.buffer, { expectedHash: latest.sha256 })
-        } catch (error) {
-          if (error instanceof PluginError) throw error
-          logWarning('Workbook write failed:', error?.message || error)
-          throw new PluginError('WORKBOOK_WRITE_FAILED', '无法写入词汇表，请关闭正在占用该文件的 Excel 窗口并确认目录可写后重试。', 503)
-        }
-        committed = { stats: result.stats, records: result.records }
-      } else {
-        latest = await readWorkbookSnapshot()
-        throwIfCancelled(clientSignal)
-        committed.stats = latest.stats
-      }
-
-      const entry = {
-        id: randomUUID(),
-        createdAt: new Date().toISOString(),
-        sourceLang: direction.sourceLang,
-        targetLang: direction.targetLang,
-        input: text,
-        translation: parsed.translation,
-        records: committed.records,
-        stats: committed.stats,
-        workbook: path.basename(settings.workbookPath),
-      }
       try {
-        const history = await readHistory()
-        history.push(entry)
-        if (history.length > settings.historyLimit) history.splice(0, history.length - settings.historyLimit)
+        const suggestions = await extractVocabularyWithModel(text, translation, direction, clientSignal)
+        throwIfCancelled(clientSignal)
+        const committed = await commitVocabulary({
+          input: text, translation, direction, suggestions, clientSignal,
+          onSaving: () => { if (!disposed && !clientSignal?.aborted) emit({ type: 'phase', phase: 'saving' }) },
+        })
+        const entry = makeEntry({
+          direction, input: text, translation, records: committed.records, stats: committed.stats,
+          missingPhonetics: committed.missingPhonetics, vocabStatus: 'saved',
+        })
+        try {
+          await appendHistoryEntry(entry)
+        } catch (error) {
+          logWarning('Could not persist translation history:', error?.message || error)
+        }
+        return entry
+      } catch (error) {
+        if (error instanceof PluginError && (error.code === 'REQUEST_CANCELLED' || error.code === 'PLUGIN_DISPOSED')) throw error
+        if (clientSignal?.aborted) throw new PluginError('REQUEST_CANCELLED', '请求已取消。', 499)
+        if (disposed) throw new PluginError('PLUGIN_DISPOSED', '翻译插件已停用，请重新打开翻译页面。', 503)
+        logWarning('Vocabulary stage failed after translation was shown:', error?.message || error)
+        let stats = initialSnapshot.stats
+        let missingPhonetics = initialSnapshot.missingPhonetics
+        try {
+          const latestForPartial = await readWorkbookSnapshot()
+          stats = latestForPartial.stats
+          missingPhonetics = latestForPartial.missingPhonetics
+        } catch { /* keep the initial stats */ }
+        const entry = makeEntry({
+          direction, input: text, translation, records: [], stats, missingPhonetics,
+          vocabStatus: 'failed', vocabError: publicError(error),
+        })
+        try {
+          await appendHistoryEntry(entry)
+        } catch (historyError) {
+          logWarning('Could not persist partial translation history:', historyError?.message || historyError)
+        }
+        return entry
+      }
+    })
+  }
+
+  /** Retry only vocabulary extraction and Excel writing for a displayed translation. */
+  async function retryVocabulary(id, clientSignal) {
+    if (typeof id !== 'string' || id.trim() === '') throw new PluginError('INVALID_REQUEST', '缺少要重试的记录。', 400)
+    return exclusive(async () => {
+      throwIfCancelled(clientSignal)
+      let history
+      try {
+        history = await readHistory()
+      } catch (error) {
+        logWarning('Could not read history for retry:', error?.message || error)
+        throw new PluginError('HISTORY_UNAVAILABLE', '无法读取翻译历史，暂时不能重试写入词汇。', 503)
+      }
+      const index = history.findIndex(entry => entry.id === id)
+      if (index < 0) throw new PluginError('RETRY_NOT_FOUND', '找不到这条翻译记录，可能已被清理。', 404)
+      const current = history[index]
+      if (current.vocabStatus !== 'failed') return { ok: true, entry: current }
+      const direction = detectDirection(current.input)
+      if (!direction || typeof current.translation !== 'string') {
+        throw new PluginError('RETRY_NOT_FOUND', '这条翻译记录不完整，无法重试写入词汇。', 422)
+      }
+      let committed
+      try {
+        const suggestions = await extractVocabularyWithModel(current.input, current.translation, direction, clientSignal)
+        throwIfCancelled(clientSignal)
+        committed = await commitVocabulary({
+          input: current.input, translation: current.translation, direction, suggestions, clientSignal,
+        })
+      } catch (error) {
+        if (error instanceof PluginError && (error.code === 'REQUEST_CANCELLED' || error.code === 'PLUGIN_DISPOSED')) throw error
+        if (clientSignal?.aborted) throw new PluginError('REQUEST_CANCELLED', '请求已取消。', 499)
+        if (disposed) throw new PluginError('PLUGIN_DISPOSED', '翻译插件已停用，请重新打开翻译页面。', 503)
+        const info = publicError(error)
+        try {
+          history[index] = { ...current, vocabError: info }
+          await writeHistory(history)
+        } catch (historyError) {
+          logWarning('Could not persist vocabulary retry error:', historyError?.message || historyError)
+        }
+        if (error instanceof PluginError) throw error
+        logWarning('Vocabulary retry failed:', error?.message || error)
+        throw new PluginError('INTERNAL', '插件内部错误，请重试。', 500)
+      }
+      const updated = {
+        ...current, records: committed.records, stats: committed.stats,
+        missingPhonetics: committed.missingPhonetics,
+        vocabStatus: 'saved', vocabUpdatedAt: new Date().toISOString(),
+      }
+      delete updated.vocabError
+      history[index] = updated
+      try {
         await writeHistory(history)
       } catch (error) {
-        // The workbook is the deliverable; a history write problem must not
-        // pretend that a committed translation failed.
-        logWarning('Could not persist translation history:', error?.message || error)
+        logWarning('Could not persist retried vocabulary entry:', error?.message || error)
       }
-      return { ok: true, entry }
+      return { ok: true, entry: updated }
+    })
+  }
+
+  async function withClientSignal(response, operation) {
+    const controller = new AbortController()
+    const abortOnDisconnect = () => { if (!response.writableEnded) controller.abort() }
+    if (typeof response.on === 'function') response.on('close', abortOnDisconnect)
+    if (response.destroyed) controller.abort()
+    try {
+      return await operation(controller.signal)
+    } finally {
+      if (typeof response.removeListener === 'function') response.removeListener('close', abortOnDisconnect)
+    }
+  }
+
+  async function handleTranslate(request, response, body) {
+    let streamStarted = false
+    const emit = (event) => {
+      if (response.writableEnded || response.destroyed) return
+      if (!streamStarted) {
+        streamStarted = true
+        beginNdjson(response)
+        try { request.socket?.setNoDelay?.(true) } catch { /* optional latency optimization */ }
+      }
+      writeStreamEvent(response, event)
+    }
+    await withClientSignal(response, async (clientSignal) => {
+      try {
+        const entry = await translateStream(body, clientSignal, emit)
+        if (!streamStarted) {
+          sendJson(response, 200, { ok: true, entry })
+          return
+        }
+        emit({ type: 'completed', entry })
+        if (!response.writableEnded && !response.destroyed) response.end()
+      } catch (error) {
+        if (!streamStarted) throw error
+        if (!response.writableEnded && !response.destroyed) {
+          writeStreamEvent(response, { type: 'error', error: publicError(error) })
+          response.end()
+        }
+      }
+    })
+  }
+
+  async function handleBackfill(request, response) {
+    let streamStarted = false
+    const emit = (event) => {
+      if (response.writableEnded || response.destroyed) return
+      if (!streamStarted) {
+        streamStarted = true
+        beginNdjson(response)
+        try { request.socket?.setNoDelay?.(true) } catch { /* optional latency optimization */ }
+      }
+      writeStreamEvent(response, event)
+    }
+    await withClientSignal(response, async (clientSignal) => {
+      try {
+        const result = await backfillPhonetics(clientSignal, emit)
+        emit({ type: 'completed', ...result })
+        if (!response.writableEnded && !response.destroyed) response.end()
+      } catch (error) {
+        if (!streamStarted) throw error
+        if (!response.writableEnded && !response.destroyed) {
+          writeStreamEvent(response, { type: 'error', error: publicError(error) })
+          response.end()
+        }
+      }
     })
   }
 
@@ -452,17 +804,25 @@ export function apply(ctx, config = {}) {
           throw new PluginError('METHOD_NOT_ALLOWED', '不支持的请求方法。', 405)
         }
         const body = await readJsonBody(request)
-        const requestController = new AbortController()
-        const abortOnDisconnect = () => {
-          if (!response.writableEnded) requestController.abort()
+        await handleTranslate(request, response, body)
+        return
+      }
+      if (pathname === `${API_PREFIX}/retry-vocabulary`) {
+        if (request.method !== 'POST') {
+          response.setHeader('allow', 'POST')
+          throw new PluginError('METHOD_NOT_ALLOWED', '不支持的请求方法。', 405)
         }
-        if (typeof response.on === 'function') response.on('close', abortOnDisconnect)
-        if (response.destroyed) requestController.abort()
-        try {
-          sendJson(response, 200, await translate(body, requestController.signal))
-        } finally {
-          if (typeof response.removeListener === 'function') response.removeListener('close', abortOnDisconnect)
+        const body = await readJsonBody(request)
+        const result = await withClientSignal(response, signal => retryVocabulary(body.id, signal))
+        sendJson(response, 200, result)
+        return
+      }
+      if (pathname === `${API_PREFIX}/backfill-phonetics`) {
+        if (request.method !== 'POST') {
+          response.setHeader('allow', 'POST')
+          throw new PluginError('METHOD_NOT_ALLOWED', '不支持的请求方法。', 405)
         }
+        await handleBackfill(request, response)
         return
       }
       throw new PluginError('NOT_FOUND', '找不到请求的接口。', 404)

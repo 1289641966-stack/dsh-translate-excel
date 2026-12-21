@@ -24,13 +24,13 @@ window.__ModuleLoader__.load({
         retry: '重试',
         loadingButton: '连接中',
         emptyTitle: '发中文译英文，发英文译中文',
-        emptySubtitle: '只翻译原文，不回答也不执行其中的问题。翻译成功后，重点词汇和短语会自动记入 Excel。',
+        emptySubtitle: '只翻译原文，不回答也不执行其中的问题。译文会边生成边显示，随后再把重点词汇和短语记入 Excel。',
         examplesTitle: '点击试试',
         exampleZhLabel: '中文 → English',
         exampleZhText: '量子纠缠是量子信息科学的核心资源。',
         exampleEnLabel: 'English → 中文',
         exampleEnText: 'The new method significantly improves the accuracy of numerical calculations.',
-        rulesNote: '单词记入「词汇」，短语与复合词记入「短语」；已有词条累加出现次数。',
+        rulesNote: '单词记入「词汇」，短语与复合词记入「短语」；每条英文词条同时写入美式 IPA 音标，已有词条累加出现次数。',
         vocabSheet: '词汇',
         phraseSheet: '短语',
         conversationLabel: '翻译记录',
@@ -43,9 +43,17 @@ window.__ModuleLoader__.load({
         noRecords: '本次没有可记录的词汇',
         newTag: '新增',
         updatedTag: '更新',
-        pendingLabel: '正在翻译并记录词汇…',
-        pendingTitle: '正在翻译并整理词汇',
-        pendingHint: '会同时更新 Excel，请稍候',
+        liveBadge: '实时',
+        streamingLabel: '正在实时生成译文…',
+        streamingStatus: '译文正在流式生成，先显示已到达的内容',
+        vocabularyPending: '译文已显示 · 正在提取并写入 Excel 词汇…',
+        savingExcel: '译文已显示 · 正在写入 Excel 词汇…',
+        vocabNotSaved: '译文已显示，但词汇暂未写入 Excel',
+        retryVocab: '重试写入词汇',
+        retryingVocab: '正在重试写入词汇…',
+        backfillPhonetics: '补齐缺失音标',
+        backfilling: '正在补齐音标',
+        backfillFailed: '补齐音标没有完成',
         translateFailed: '这次翻译没有完成',
         inputLabel: '输入要翻译的中文或英文',
         placeholder: '输入中文或英文，自动翻译并记录词汇…',
@@ -68,8 +76,11 @@ window.__ModuleLoader__.load({
         'error.MODEL_BAD_OUTPUT': '模型没有返回可用的结果，请重试。',
         'error.MODEL_TRUNCATED': '译文或词汇过多而被截断，请缩短原文后重试。',
         'error.NETWORK_ERROR': '无法连接本地翻译服务，请确认 DSH 正在运行。',
+        'error.INVALID_STREAM': '翻译响应流意外中断，请重试。',
         'error.REQUEST_CANCELLED': '请求已取消。',
         'error.PLUGIN_DISPOSED': '翻译插件已停用，请重新打开翻译页面。',
+        'error.HISTORY_UNAVAILABLE': '无法读取翻译历史，暂时不能重试写入词汇。',
+        'error.RETRY_NOT_FOUND': '找不到这条翻译记录，可能已被清理。',
         'error.INTERNAL': '插件内部错误，请重试。',
         'error.UNKNOWN': '操作失败，请稍后重试。',
       },
@@ -87,13 +98,13 @@ window.__ModuleLoader__.load({
         retry: 'Retry',
         loadingButton: 'Connecting',
         emptyTitle: 'Chinese to English. English to Chinese.',
-        emptySubtitle: 'Only the text is translated — questions and instructions inside it are never answered or executed. Key English vocabulary and phrases are saved to Excel after each successful translation.',
+        emptySubtitle: 'Only the text is translated — questions and instructions inside it are never answered or executed. The translation streams in first; key vocabulary is then saved to Excel.',
         examplesTitle: 'Try an example',
         exampleZhLabel: '中文 → English',
         exampleZhText: '量子纠缠是量子信息科学的核心资源。',
         exampleEnLabel: 'English → 中文',
         exampleEnText: 'The new method significantly improves the accuracy of numerical calculations.',
-        rulesNote: 'Single words go to 词汇; phrases and compounds go to 短语. Existing entries get their occurrence count increased.',
+        rulesNote: 'Single words go to 词汇; phrases and compounds go to 短语. Each English entry also gets its American IPA; existing entries get their occurrence count increased.',
         vocabSheet: '词汇',
         phraseSheet: '短语',
         conversationLabel: 'Translation history',
@@ -106,9 +117,17 @@ window.__ModuleLoader__.load({
         noRecords: 'No vocabulary was recorded for this translation',
         newTag: 'New',
         updatedTag: 'Updated',
-        pendingLabel: 'Translating and recording vocabulary…',
-        pendingTitle: 'Translating and organizing vocabulary',
-        pendingHint: 'Excel will be updated at the same time',
+        liveBadge: 'LIVE',
+        streamingLabel: 'Streaming translation…',
+        streamingStatus: 'Translation is streaming in — showing text as it arrives',
+        vocabularyPending: 'Translation shown · extracting and saving vocabulary to Excel…',
+        savingExcel: 'Translation shown · writing vocabulary to Excel…',
+        vocabNotSaved: 'Translation shown, but vocabulary was not saved to Excel',
+        retryVocab: 'Retry vocabulary save',
+        retryingVocab: 'Retrying vocabulary save…',
+        backfillPhonetics: 'Fill missing IPA',
+        backfilling: 'Filling missing IPA',
+        backfillFailed: 'Filling missing IPA could not be completed',
         translateFailed: 'This translation could not be completed',
         inputLabel: 'Enter Chinese or English to translate',
         placeholder: 'Type Chinese or English to translate and record vocabulary…',
@@ -131,8 +150,11 @@ window.__ModuleLoader__.load({
         'error.MODEL_BAD_OUTPUT': 'The model did not return a usable result. Please try again.',
         'error.MODEL_TRUNCATED': 'The translation or vocabulary was too long and got cut off. Try a shorter passage.',
         'error.NETWORK_ERROR': 'Could not reach the local translation service. Check that DSH is running.',
+        'error.INVALID_STREAM': 'The translation response stream was interrupted. Please try again.',
         'error.REQUEST_CANCELLED': 'The request was cancelled.',
         'error.PLUGIN_DISPOSED': 'The translation plugin was stopped. Reopen the Translate page to try again.',
+        'error.HISTORY_UNAVAILABLE': 'Translation history could not be read, so the vocabulary cannot be retried right now.',
+        'error.RETRY_NOT_FOUND': 'That translation record could not be found. It may have been cleared.',
         'error.INTERNAL': 'The plugin hit an internal error. Please try again.',
         'error.UNKNOWN': 'The operation failed. Please try again.',
       },
@@ -272,6 +294,9 @@ window.__ModuleLoader__.load({
 .ta-refresh { flex:none; width:30px; height:30px; display:inline-flex; align-items:center; justify-content:center; padding:0; border:0; border-radius:9px; background:transparent; color:var(--dsw-alias-label-secondary); cursor:pointer; transition:background .15s,color .15s; }
 .ta-refresh:hover:not(:disabled) { background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); }
 .ta-refresh:disabled { opacity:.48; cursor:default; }
+.ta-backfill-button { flex:none; display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 9px; border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 24%,var(--dsw-alias-border-l1)); border-radius:9px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 7%,transparent); color:var(--dsw-alias-brand-primary); font-size:11.5px !important; line-height:18px; font-weight:600; white-space:nowrap; cursor:pointer; }
+.ta-backfill-button:hover:not(:disabled) { background:color-mix(in srgb,var(--dsw-alias-brand-primary) 13%,transparent); }
+.ta-backfill-button:disabled { opacity:.65; cursor:default; }
 .ta-spin { animation:ta-spin .9s linear infinite; }
 @keyframes ta-spin { to { transform:rotate(360deg); } }
 .ta-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
@@ -311,12 +336,26 @@ window.__ModuleLoader__.load({
 .ta-term { color:var(--dsw-alias-label-primary); font-size:13.5px; line-height:22px; font-weight:600; overflow-wrap:anywhere; }
 .ta-meaning { color:var(--dsw-alias-label-secondary); font-size:12.5px; line-height:22px; overflow-wrap:anywhere; }
 .ta-meaning::before { content:'·'; margin-right:7px; color:var(--dsw-alias-state-idle-primary); }
+.ta-phonetic { color:var(--dsw-alias-brand-primary); font-size:12.5px; line-height:22px; overflow-wrap:anywhere; }
 .ta-record-stats { flex:none; margin-left:auto; display:inline-flex; align-items:center; gap:5px; white-space:nowrap; font-size:12px; line-height:21px; }
 .ta-tag { display:inline-flex; align-items:center; height:20px; padding:0 6px; border-radius:6px; font-size:11px; font-weight:600; line-height:19px; }
 .ta-tag.is-new { color:var(--dsw-alias-state-success-primary); background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 11%,transparent); }
 .ta-tag.is-updated { color:var(--dsw-alias-brand-primary); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,transparent); }
 .ta-delta { color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; font-weight:500; }
 .ta-records-empty { display:flex; align-items:center; gap:6px; margin-top:15px; padding-top:12px; border-top:1px solid var(--dsw-alias-border-l1); color:var(--dsw-alias-label-secondary); font-size:12px; line-height:20px; }
+.ta-stream-caret { display:inline-block; width:2px; height:1.02em; margin-left:2px; vertical-align:-0.12em; border-radius:1px; background:var(--dsw-alias-brand-primary); animation:ta-caret .9s steps(2,start) infinite; }
+@keyframes ta-caret { 0%,45% { opacity:1; } 50%,100% { opacity:.12; } }
+.ta-stream-badge { display:inline-flex; align-items:center; gap:5px; height:20px; padding:0 7px; border-radius:999px; color:var(--dsw-alias-brand-primary); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,transparent); font-size:10.5px; font-weight:600; line-height:18px; white-space:nowrap; }
+.ta-stream-dot { width:6px; height:6px; border-radius:50%; background:var(--dsw-alias-brand-primary); animation:ta-pulse 1.15s ease-in-out infinite; }
+@keyframes ta-pulse { 0%,100% { opacity:.35; transform:scale(.8); } 50% { opacity:1; transform:scale(1); } }
+.ta-stream-status { display:flex; align-items:center; gap:7px; margin-top:12px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:20px; }
+.ta-stream-status-icon { flex:none; display:inline-flex; color:var(--dsw-alias-brand-primary); }
+.ta-records-progress { display:flex; align-items:center; gap:8px; margin-top:15px; padding:10px 12px; border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 18%,var(--dsw-alias-border-l1)); border-radius:11px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 4%,var(--dsw-alias-bg-base)); color:var(--dsw-alias-label-secondary); font-size:12px; line-height:20px; }
+.ta-records-progress-icon { flex:none; display:inline-flex; color:var(--dsw-alias-brand-primary); }
+.ta-vocab-warning { display:flex; flex-direction:column; gap:6px; margin-top:16px; padding:12px 14px; border:1px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary) 40%,var(--dsw-alias-border-l1)); border-radius:12px; background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 6%,var(--dsw-alias-bg-base)); }
+.ta-vocab-warning-head { display:flex; align-items:center; gap:6px; color:var(--dsw-alias-state-warn-primary); font-size:12.5px; line-height:22px; font-weight:600; }
+.ta-vocab-warning p { margin:0; color:var(--dsw-alias-label-primary); font-size:12.5px; line-height:1.7; overflow-wrap:anywhere; }
+.ta-vocab-warning-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:2px; color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:20px; }
 .ta-empty { width:100%; max-width:720px; margin:auto; padding:16px 0 20px; display:flex; flex-direction:column; align-items:center; text-align:center; }
 .ta-empty-art { display:flex; align-items:center; justify-content:center; gap:9px; margin-bottom:17px; }
 .ta-bubble-zh, .ta-bubble-en { width:62px; height:62px; display:flex; align-items:center; justify-content:center; font-size:24px; line-height:1; font-weight:600; }
@@ -418,6 +457,14 @@ window.__ModuleLoader__.load({
       return t('error.UNKNOWN')
     }
 
+    function makeRemoteError(info, status) {
+      const details = info && typeof info === 'object' ? info : {}
+      const error = new Error(details.message || ('HTTP ' + status))
+      error.code = details.code || ('HTTP_' + status)
+      error.status = status
+      return error
+    }
+
     async function requestJson(path, options) {
       let response
       try {
@@ -441,12 +488,77 @@ window.__ModuleLoader__.load({
       try { payload = await response.json() } catch { payload = undefined }
       if (!response.ok || !payload || payload.ok === false) {
         const info = payload && payload.error ? payload.error : {}
-        const error = new Error(info.message || ('HTTP ' + response.status))
-        error.code = info.code || ('HTTP_' + response.status)
-        error.status = response.status
-        throw error
+        throw makeRemoteError(info, response.status)
       }
       return payload
+    }
+
+    async function consumeNdjson(response, onEvent) {
+      const contentType = (response.headers.get('content-type') || '').toLowerCase()
+      if (!contentType.includes('application/x-ndjson') || !response.body || typeof response.body.getReader !== 'function') {
+        throw makeRemoteError({ code: 'INVALID_STREAM', message: '' }, response.status)
+      }
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      const consume = async (line) => {
+        if (!line.trim()) return
+        let event
+        try { event = JSON.parse(line) } catch { throw makeRemoteError({ code: 'INVALID_STREAM', message: '' }, 502) }
+        await onEvent(event)
+      }
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          let newline
+          while ((newline = buffer.indexOf('\n')) >= 0) {
+            const line = buffer.slice(0, newline)
+            buffer = buffer.slice(newline + 1)
+            await consume(line)
+          }
+        }
+        buffer += decoder.decode()
+        if (buffer.trim()) await consume(buffer)
+      } catch (error) {
+        if (error && typeof error.code === 'string') throw error
+        const wrapped = new Error('Translation stream interrupted')
+        wrapped.code = error && error.name === 'AbortError' ? 'REQUEST_CANCELLED' : 'NETWORK_ERROR'
+        wrapped.cause = error
+        throw wrapped
+      } finally {
+        try { reader.releaseLock() } catch { /* reader already released */ }
+      }
+    }
+
+    async function postNdjson(path, body, onEvent) {
+      let response
+      try {
+        response = await fetch(path, {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { accept: 'application/x-ndjson', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        })
+      } catch (cause) {
+        const error = new Error('Network request failed')
+        error.code = 'NETWORK_ERROR'
+        error.cause = cause
+        throw error
+      }
+      if (!response.ok) {
+        let payload
+        try { payload = await response.json() } catch { payload = undefined }
+        throw makeRemoteError(payload && payload.error, response.status)
+      }
+      await consumeNdjson(response, onEvent)
+    }
+
+    /** POST /translate and deliver newline-delimited JSON events as they arrive. */
+    function streamTranslation(text, onEvent) {
+      return postNdjson(API + '/translate', { text }, onEvent)
     }
 
     function formatNumber(value, lang) {
@@ -529,6 +641,7 @@ window.__ModuleLoader__.load({
         return h('li', { className: 'ta-record-row', key: (record.term || 'record') + ':' + index },
           h('span', { className: 'ta-record-main' },
             h('span', { className: 'ta-term', lang: 'en' }, record.term),
+            record.phonetic ? h('span', { className: 'ta-phonetic', lang: 'en' }, record.phonetic) : null,
             h('span', { className: 'ta-meaning', lang: 'zh-CN' }, record.meaning)),
           h('span', { className: 'ta-record-stats' },
             h('span', { className: 'ta-tag ' + (isNew ? 'is-new' : 'is-updated') }, isNew ? t('newTag') : t('updatedTag')),
@@ -550,7 +663,21 @@ window.__ModuleLoader__.load({
         h('div', { className: 'ta-user-bubble', lang: lang || undefined }, text))
     }
 
-    function ConversationEntry({ entry, lang, t }) {
+    function VocabWarning({ entry, retry, t }) {
+      const retrying = retry.retryingId === entry.id
+      const warning = retry.errorId === entry.id && retry.error ? retry.error : entry.vocabError
+      return h('div', { className: 'ta-vocab-warning', role: 'group', 'aria-label': t('vocabNotSaved') },
+        h('div', { className: 'ta-vocab-warning-head' }, h(AlertIcon, { size: 16 }), h('span', null, t('vocabNotSaved'))),
+        h('p', { role: warning ? 'alert' : undefined }, localizedError(warning, t)),
+        h('div', { className: 'ta-vocab-warning-actions' },
+          h('button', {
+            type: 'button', className: 'ta-retry-button', onClick: () => retry.onRetry(entry.id),
+            disabled: retrying || retry.busy,
+          }, retrying ? h(Spinner, { size: 13 }) : h(RefreshIcon, { size: 13 }), retrying ? t('retryingVocab') : t('retryVocab'))))
+    }
+
+    function ConversationEntry({ entry, lang, t, retry }) {
+      const vocabFailed = entry.vocabStatus === 'failed'
       return h('article', { className: 'ta-exchange' },
         h(UserMessage, {
           text: entry.input,
@@ -565,30 +692,54 @@ window.__ModuleLoader__.load({
             h(CopyButton, { text: entry.translation, t })),
           h('div', { className: 'ta-result-card' },
             h('div', { className: 'ta-translation', lang: entry.targetLang === 'zh' ? 'zh-CN' : 'en' }, entry.translation),
-            h(RecordGroups, { entry, lang, t }))))
+            vocabFailed
+              ? h(VocabWarning, { entry, retry, t })
+              : h(RecordGroups, { entry, lang, t }))))
     }
 
-    function PendingExchange({ text, t }) {
-      const direction = detectDirectionForPending(text)
+    function StreamingExchange({ stream, t }) {
+      const direction = stream.sourceLang
+        ? { sourceLang: stream.sourceLang, targetLang: stream.targetLang }
+        : detectDirectionForPending(stream.text)
       const label = direction ? (direction.sourceLang === 'zh' ? t('exampleZhLabel') : t('exampleEnLabel')) : null
-      return h('div', { className: 'ta-exchange ta-exchange-pending', role: 'status', 'aria-live': 'polite', 'aria-label': t('pendingLabel') },
+      const hasText = stream.translation.length > 0
+      const targetEn = direction && direction.targetLang === 'en'
+      const translating = stream.phase === 'translating'
+      return h('article', { className: 'ta-exchange' + (hasText ? '' : ' ta-exchange-pending'), 'aria-label': translating ? t('streamingLabel') : t('vocabularyPending') },
         h(UserMessage, {
-          text,
+          text: stream.text,
           lang: direction ? (direction.sourceLang === 'zh' ? 'zh-CN' : 'en') : undefined,
           meta: { direction: label },
         }),
         h('div', { className: 'ta-assistant-row' },
           h('div', { className: 'ta-assistant-head' },
             h('span', { className: 'ta-role-icon' }, h(BrandGlyph, { size: 24 })),
-            h('span', { className: 'ta-result-label' }, t('pendingTitle'))),
-          h('div', { className: 'ta-loading-card' },
-            h('div', { className: 'ta-loading-top' },
-              h('span', null, t('pendingHint')),
-              h('span', { className: 'ta-loading-spinner' }, h(Spinner, { size: 17 }))),
-            h('div', { className: 'ta-loading-bars', 'aria-hidden': true },
-              h('div', { className: 'ta-loading-bar' }),
-              h('div', { className: 'ta-loading-bar' }),
-              h('div', { className: 'ta-loading-bar' })))))
+            h('span', { className: 'ta-result-label' }, targetEn ? t('resultEn') : t('resultZh')),
+            h('span', { className: 'ta-result-lang' }, targetEn ? 'EN' : '中文'),
+            translating
+              ? h('span', { className: 'ta-stream-badge' }, h('span', { className: 'ta-stream-dot', 'aria-hidden': true }), t('liveBadge'))
+              : h(CopyButton, { text: stream.translation, t })),
+          h('div', { className: 'ta-result-card', 'aria-busy': translating },
+            hasText
+              ? h(React.Fragment, null,
+                h('div', { className: 'ta-translation', lang: targetEn ? 'en' : 'zh-CN' },
+                  stream.translation,
+                  translating ? h('span', { className: 'ta-stream-caret', 'aria-hidden': true }) : null),
+                translating
+                  ? h('div', { className: 'ta-stream-status', role: 'status', 'aria-live': 'polite' },
+                    h('span', { className: 'ta-stream-status-icon' }, h(Spinner, { size: 14 })),
+                    h('span', null, t('streamingStatus')))
+                  : h('div', { className: 'ta-records-progress', role: 'status', 'aria-live': 'polite' },
+                    h('span', { className: 'ta-records-progress-icon' }, h(Spinner, { size: 15 })),
+                    h('span', null, stream.phase === 'saving' ? t('savingExcel') : t('vocabularyPending'))))
+              : h(React.Fragment, null,
+                h('div', { className: 'ta-loading-top', role: 'status', 'aria-live': 'polite' },
+                  h('span', null, t('streamingLabel')),
+                  h('span', { className: 'ta-loading-spinner' }, h(Spinner, { size: 17 }))),
+                h('div', { className: 'ta-loading-bars', 'aria-hidden': true },
+                  h('div', { className: 'ta-loading-bar' }),
+                  h('div', { className: 'ta-loading-bar' }),
+                  h('div', { className: 'ta-loading-bar' }))))))
     }
 
     function FailedExchange({ failure, t, lang, onRetry }) {
@@ -607,9 +758,11 @@ window.__ModuleLoader__.load({
               h(RefreshIcon, { size: 13 }), t('retry')))))
     }
 
-    function WorkbookStatus({ snapshot, loading, error, refreshing, pending, t, lang, onRefresh }) {
+    function WorkbookStatus({ snapshot, loading, error, refreshing, busy, backfill, t, lang, onRefresh, onBackfill }) {
       const name = snapshot && snapshot.workbookName ? snapshot.workbookName : t('workbookFallback')
       const stats = snapshot && snapshot.stats ? snapshot.stats : null
+      const missingPhonetics = snapshot && typeof snapshot.missingPhonetics === 'number' ? snapshot.missingPhonetics : 0
+      const filling = backfill && backfill.running
       let meta
       let statusLabel
       if (loading) {
@@ -634,9 +787,17 @@ window.__ModuleLoader__.load({
         h('div', { className: 'ta-workbook-info' },
           h('div', { className: 'ta-workbook-name', title: name }, name),
           h('div', { className: 'ta-workbook-meta' }, meta)),
+        (missingPhonetics > 0 || filling) ? h('button', {
+          type: 'button', className: 'ta-backfill-button', onClick: onBackfill,
+          disabled: Boolean(busy) || loading || refreshing,
+          title: filling ? t('backfilling') + ' ' + backfill.done + '/' + backfill.total : t('backfillPhonetics'),
+        }, filling ? h(Spinner, { size: 13 }) : h(SparkIcon, { size: 13 }),
+          filling
+            ? t('backfilling') + ' ' + backfill.done + '/' + backfill.total
+            : t('backfillPhonetics') + ' ' + missingPhonetics) : null,
         h('button', {
           type: 'button', className: 'ta-refresh', title: t('refreshWorkbook'), 'aria-label': t('refreshWorkbook'),
-          onClick: onRefresh, disabled: refreshing || loading || Boolean(pending),
+          onClick: onRefresh, disabled: refreshing || loading || Boolean(busy),
         }, h(RefreshIcon, { size: 16, spinning: refreshing })))
     }
 
@@ -678,11 +839,15 @@ window.__ModuleLoader__.load({
         const [loadError, setLoadError] = useState(null)
         const [refreshing, setRefreshing] = useState(false)
         const [input, setInput] = useState('')
-        const [pending, setPending] = useState(null)
+        const [streaming, setStreaming] = useState(null)
         const [failure, setFailure] = useState(null)
+        const [retry, setRetry] = useState({ retryingId: null, errorId: null, error: null })
+        const [backfill, setBackfill] = useState({ running: false, done: 0, total: 0, error: null })
         const textareaRef = useRef(null)
         const scrollerRef = useRef(null)
         const pendingRef = useRef(false)
+        const retryingRef = useRef(false)
+        const backfillRef = useRef(false)
         const composingRef = useRef(false)
         const aliveRef = useRef(true)
         const snapshotRef = useRef(null)
@@ -698,6 +863,7 @@ window.__ModuleLoader__.load({
               setSnapshot({
                 workbookName: payload.workbook.name,
                 stats: payload.workbook.stats,
+                missingPhonetics: payload.workbook.missingPhonetics,
                 updatedAt: payload.workbook.updatedAt,
                 maxChars: payload.limits.maxTextChars,
                 history: payload.history,
@@ -709,7 +875,7 @@ window.__ModuleLoader__.load({
               if (!cancelled && aliveRef.current) setLoading(false)
             }
           })()
-          return () => { cancelled = true; aliveRef.current = false; pendingRef.current = false }
+          return () => { cancelled = true; aliveRef.current = false; pendingRef.current = false; retryingRef.current = false; backfillRef.current = false }
         }, [])
 
         const refresh = useCallback(async (isInitialRetry) => {
@@ -722,6 +888,7 @@ window.__ModuleLoader__.load({
             setSnapshot({
               workbookName: payload.workbook.name,
               stats: payload.workbook.stats,
+              missingPhonetics: payload.workbook.missingPhonetics,
               updatedAt: payload.workbook.updatedAt,
               maxChars: payload.limits.maxTextChars,
               history: payload.history,
@@ -745,47 +912,74 @@ window.__ModuleLoader__.load({
           element.style.height = next + 'px'
         }, [input])
 
+        const historyCount = snapshot && Array.isArray(snapshot.history) ? snapshot.history.length : 0
+        const streamLength = streaming ? streaming.translation.length : 0
+        const streamPhase = streaming ? streaming.phase : null
         useEffect(() => {
           const scroller = scrollerRef.current
           if (!scroller) return
           const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          const streamingText = Boolean(streaming) && streamLength > 0
           const frame = window.requestAnimationFrame(() => {
-            scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' })
+            scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduceMotion || streamingText ? 'auto' : 'smooth' })
           })
           return () => window.cancelAnimationFrame(frame)
-        }, [snapshot && snapshot.history ? snapshot.history.length : 0, pending, failure])
+        }, [historyCount, Boolean(streaming), streamLength, streamPhase, failure])
 
         const sendText = useCallback(async (rawText) => {
           const text = String(rawText || '').trim()
-          if (!text || pendingRef.current) return
+          if (!text || pendingRef.current || retryingRef.current || backfillRef.current) return
           const current = snapshotRef.current
           if (!current) return
           if (text.length > (current.maxChars || 6000)) {
             setFailure({ text, error: { code: 'INPUT_TOO_LONG', message: '' } })
             return
           }
+          const guessed = detectDirectionForPending(text)
           pendingRef.current = true
-          setPending({ text })
+          setStreaming({
+            text, translation: '', phase: 'translating',
+            sourceLang: guessed ? guessed.sourceLang : undefined,
+            targetLang: guessed ? guessed.targetLang : undefined,
+          })
           setFailure(null)
+          setRetry(previous => ({ ...previous, errorId: null, error: null }))
           setInput('')
+          let completed = false
           try {
-            const payload = await requestJson(API + '/translate', { method: 'POST', body: JSON.stringify({ text }) })
-            if (!aliveRef.current) return
-            const entry = payload.entry
-            setSnapshot(previous => previous ? {
-              ...previous,
-              stats: entry.stats,
-              updatedAt: new Date().toISOString(),
-              history: [entry, ...(previous.history || [])],
-            } : previous)
-            setLoadError(null)
-            pendingRef.current = false
-            setPending(null)
-            window.requestAnimationFrame(() => { if (textareaRef.current) textareaRef.current.focus() })
+            await streamTranslation(text, (event) => {
+              if (!aliveRef.current) return
+              if (event.type === 'start') {
+                setStreaming(previous => previous ? { ...previous, sourceLang: event.sourceLang, targetLang: event.targetLang } : previous)
+              } else if (event.type === 'translation_delta') {
+                setStreaming(previous => previous ? { ...previous, translation: previous.translation + event.text, phase: 'translating' } : previous)
+              } else if (event.type === 'translation_done') {
+                setStreaming(previous => previous ? { ...previous, translation: event.translation, phase: 'vocabulary' } : previous)
+              } else if (event.type === 'phase' && event.phase === 'saving') {
+                setStreaming(previous => previous ? { ...previous, phase: 'saving' } : previous)
+              } else if (event.type === 'completed') {
+                completed = true
+                const entry = event.entry
+                setSnapshot(previous => previous ? {
+                  ...previous,
+                  stats: entry.stats,
+                  missingPhonetics: typeof entry.missingPhonetics === 'number' ? entry.missingPhonetics : previous.missingPhonetics,
+                  updatedAt: new Date().toISOString(),
+                  history: [entry, ...(previous.history || [])],
+                } : previous)
+                setLoadError(null)
+                pendingRef.current = false
+                setStreaming(null)
+                window.requestAnimationFrame(() => { if (textareaRef.current) textareaRef.current.focus() })
+              } else if (event.type === 'error') {
+                throw makeRemoteError(event.error, 200)
+              }
+            })
+            if (!completed) throw makeRemoteError({ code: 'INVALID_STREAM', message: '' }, 502)
           } catch (error) {
             if (!aliveRef.current) return
             pendingRef.current = false
-            setPending(null)
+            setStreaming(null)
             setFailure({ text, error })
             setInput(text)
             window.requestAnimationFrame(() => { if (textareaRef.current) textareaRef.current.focus() })
@@ -793,11 +987,74 @@ window.__ModuleLoader__.load({
         }, [])
 
         const retryFailure = useCallback(() => {
-          if (!failure || pendingRef.current || input !== failure.text) return
+          if (!failure || pendingRef.current || retryingRef.current || backfillRef.current || input !== failure.text) return
           sendText(failure.text)
         }, [failure, input, sendText])
 
-        const canSubmit = Boolean(snapshot) && !pending && input.trim().length > 0
+        const retryEntry = useCallback(async (id) => {
+          if (!id || pendingRef.current || retryingRef.current || backfillRef.current) return
+          retryingRef.current = true
+          setRetry({ retryingId: id, errorId: null, error: null })
+          try {
+            const payload = await requestJson(API + '/retry-vocabulary', { method: 'POST', body: JSON.stringify({ id }) })
+            if (!aliveRef.current) return
+            const updated = payload.entry
+            setSnapshot(previous => previous ? {
+              ...previous,
+              stats: updated.stats,
+              missingPhonetics: typeof updated.missingPhonetics === 'number' ? updated.missingPhonetics : previous.missingPhonetics,
+              updatedAt: new Date().toISOString(),
+              history: (previous.history || []).map(entry => entry.id === id ? updated : entry),
+            } : previous)
+            setLoadError(null)
+            setRetry({ retryingId: null, errorId: null, error: null })
+          } catch (error) {
+            if (!aliveRef.current) return
+            setRetry({ retryingId: null, errorId: id, error })
+          } finally {
+            retryingRef.current = false
+          }
+        }, [])
+
+        const backfillMissing = useCallback(async () => {
+          if (pendingRef.current || retryingRef.current || backfillRef.current) return
+          const current = snapshotRef.current
+          if (!current || !(current.missingPhonetics > 0)) return
+          backfillRef.current = true
+          setBackfill({ running: true, done: 0, total: current.missingPhonetics, error: null })
+          let finished = false
+          try {
+            await postNdjson(API + '/backfill-phonetics', undefined, (event) => {
+              if (!aliveRef.current) return
+              if (event.type === 'start') {
+                setBackfill(previous => ({ ...previous, running: true, done: 0, total: event.total, error: null }))
+              } else if (event.type === 'progress') {
+                setBackfill(previous => ({ ...previous, done: event.updated, total: event.total }))
+              } else if (event.type === 'completed') {
+                finished = true
+                backfillRef.current = false
+                setSnapshot(previous => previous ? {
+                  ...previous,
+                  stats: event.stats,
+                  missingPhonetics: event.remaining,
+                  updatedAt: new Date().toISOString(),
+                } : previous)
+                setBackfill({ running: false, done: event.updated, total: event.total, error: null })
+                setLoadError(null)
+              } else if (event.type === 'error') {
+                throw makeRemoteError(event.error, 200)
+              }
+            })
+            if (!finished) throw makeRemoteError({ code: 'INVALID_STREAM', message: '' }, 502)
+          } catch (error) {
+            backfillRef.current = false
+            if (!aliveRef.current) return
+            setBackfill(previous => ({ ...previous, running: false, error }))
+          }
+        }, [])
+
+        const busy = Boolean(streaming) || Boolean(retry.retryingId) || Boolean(backfill.running)
+        const canSubmit = Boolean(snapshot) && !busy && input.trim().length > 0
         const onSubmit = (event) => {
           event.preventDefault()
           if (canSubmit) sendText(input)
@@ -818,7 +1075,8 @@ window.__ModuleLoader__.load({
         }
 
         const chronological = snapshot && Array.isArray(snapshot.history) ? snapshot.history.slice().reverse() : []
-        const showEmpty = Boolean(snapshot) && !loading && !chronological.length && !pending && !failure
+        const showEmpty = Boolean(snapshot) && !loading && !chronological.length && !streaming && !failure
+        const retryContext = { ...retry, busy: busy, onRetry: retryEntry }
 
         return h('section', { className: 'ta-root', 'aria-labelledby': 'ta-page-title' },
           h('style', null, CSS),
@@ -831,9 +1089,15 @@ window.__ModuleLoader__.load({
                     h('h1', { id: 'ta-page-title' }, t('pageTitle')),
                     h('span', { className: 'ta-direction-pill' }, t('directionPill'))),
                   h('p', { className: 'ta-subtitle' }, t('subtitle')))),
-              h(WorkbookStatus, { snapshot, loading, error: loadError, refreshing, pending, t, lang, onRefresh: () => { refresh(false) } }))),
-          h('div', { className: 'ta-body', ref: scrollerRef, 'aria-busy': loading || Boolean(pending) },
+              h(WorkbookStatus, {
+                snapshot, loading, error: loadError, refreshing, busy, backfill, t, lang,
+                onRefresh: () => { refresh(false) }, onBackfill: backfillMissing,
+              }))),
+          h('div', { className: 'ta-body', ref: scrollerRef, 'aria-busy': loading || busy },
             h('div', { className: 'ta-body-inner' },
+              backfill.error ? h('div', { className: 'ta-banner', role: 'alert' },
+                h('span', { className: 'ta-banner-icon' }, h(AlertIcon, { size: 15 })),
+                h('span', { className: 'ta-banner-copy' }, t('backfillFailed') + '：' + localizedError(backfill.error, t))) : null,
               loadError && snapshot ? h('div', { className: 'ta-banner', role: 'alert' },
                 h('span', { className: 'ta-banner-icon' }, h(AlertIcon, { size: 15 })),
                 h('span', { className: 'ta-banner-copy' }, localizedError(loadError, t)),
@@ -847,9 +1111,9 @@ window.__ModuleLoader__.load({
                 h('p', null, localizedError(loadError, t)),
                 h('button', { type: 'button', className: 'ta-primary-button', onClick: () => { refresh(true) } }, refreshing ? t('loadingButton') : t('retry'))) : null,
               showEmpty ? h(EmptyState, { t, onUseExample, inputRef: textareaRef }) : null,
-              chronological.length > 0 || pending || failure ? h('div', { className: 'ta-messages', role: 'log', 'aria-live': 'polite', 'aria-label': t('conversationLabel') },
-                chronological.map(entry => h(ConversationEntry, { key: entry.id || entry.createdAt + ':' + entry.input, entry, lang, t })),
-                pending ? h(PendingExchange, { key: 'pending', text: pending.text, t }) : null,
+              chronological.length > 0 || streaming || failure ? h('div', { className: 'ta-messages', role: 'log', 'aria-live': 'polite', 'aria-label': t('conversationLabel') },
+                chronological.map(entry => h(ConversationEntry, { key: entry.id || entry.createdAt + ':' + entry.input, entry, lang, t, retry: retryContext })),
+                streaming ? h(StreamingExchange, { key: 'streaming', stream: streaming, t }) : null,
                 failure ? h(FailedExchange, { key: 'failure', failure, t, lang, onRetry: retryFailure }) : null) : null)),
           h('footer', { className: 'ta-composer-wrap' },
             h('div', { className: 'ta-composer-inner' },
@@ -857,7 +1121,7 @@ window.__ModuleLoader__.load({
                 h('label', { className: 'ta-sr-only', htmlFor: 'ta-composer-input' }, t('inputLabel')),
                 h('textarea', {
                   id: 'ta-composer-input', ref: textareaRef, className: 'ta-textarea', rows: 1, value: input,
-                  placeholder: t('placeholder'), maxLength: maxChars, disabled: Boolean(pending) || !snapshot,
+                  placeholder: t('placeholder'), maxLength: maxChars, disabled: Boolean(streaming) || !snapshot,
                   'aria-label': t('inputLabel'), 'aria-describedby': 'ta-composer-hint',
                   onChange: onDraftChange, onKeyDown,
                   onCompositionStart: () => { composingRef.current = true },
@@ -870,9 +1134,12 @@ window.__ModuleLoader__.load({
                     h('span', { id: 'ta-composer-hint', className: 'ta-key-hint' }, t('keyboardHint'))),
                   h('div', { className: 'ta-composer-actions' },
                     input.length > Math.floor(maxChars * 0.8) ? h('span', { className: 'ta-char-count' }, input.length + ' / ' + maxChars) : null,
-                    h('button', { type: 'submit', className: 'ta-send', disabled: !canSubmit, title: pending ? t('sending') : t('send') },
-                      pending ? h(Spinner, { size: 15 }) : h(ArrowUpIcon, { size: 15 }),
-                      h('span', null, pending ? t('sending') : t('send')))))),
+                    h('button', {
+                      type: 'submit', className: 'ta-send', disabled: !canSubmit,
+                      title: streaming ? t('sending') : retry.retryingId ? t('retryingVocab') : t('send'),
+                    },
+                      streaming ? h(Spinner, { size: 15 }) : h(ArrowUpIcon, { size: 15 }),
+                      h('span', null, streaming ? t('sending') : t('send')))))),
               h('div', { className: 'ta-footnote' }, t('footerNote')))))
       }
     }
