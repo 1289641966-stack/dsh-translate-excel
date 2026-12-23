@@ -7,7 +7,9 @@
  * bridge consumed by the page.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises'
+import { spawn as spawnChildProcess } from 'node:child_process'
+import { constants, existsSync } from 'node:fs'
+import { copyFile, mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,6 +30,7 @@ export const inject = ['webServer', 'llm', 'agentDefaultModel', 'modelController
 
 const API_PREFIX = '/api/translate-excel'
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
+const WORKBOOK_TEMPLATE = path.join(PLUGIN_DIR, 'assets', 'vocabulary-template.xlsx')
 const MAX_BODY_BYTES = 128 * 1024
 
 function boundedInteger(value, fallback, min, max) {
@@ -38,14 +41,23 @@ function boundedInteger(value, fallback, min, max) {
 
 function resolveSettings(config) {
   const input = config && typeof config === 'object' ? config : {}
-  const workbookPath = path.resolve(PLUGIN_DIR, typeof input.workbook === 'string' && input.workbook.trim()
-    ? input.workbook.trim() : '../英语词汇表.xlsx')
   const defaultStateRoot = path.join(process.env.DSH_HOME?.trim() || path.join(os.homedir(), '.dsh'), 'translate-excel')
+  const configuredWorkbook = typeof input.workbook === 'string' && input.workbook.trim() ? input.workbook.trim() : null
+  const legacyWorkbook = path.resolve(PLUGIN_DIR, '../英语词汇表.xlsx')
+  const freshWorkbook = path.join(defaultStateRoot, '英语词汇表.xlsx')
+  // A GitHub install lands in the profile's pnpm store, so "../英语词汇表.xlsx"
+  // does not point at a useful project directory. With no explicit config,
+  // keep the old checkout layout when it exists, then fall back to a per-user
+  // workbook under DSH_HOME that is seeded from the bundled empty template.
+  const workbookPath = configuredWorkbook
+    ? path.resolve(PLUGIN_DIR, configuredWorkbook)
+    : existsSync(freshWorkbook) ? freshWorkbook : existsSync(legacyWorkbook) ? legacyWorkbook : freshWorkbook
   const historyFile = typeof input.historyFile === 'string' && input.historyFile.trim()
     ? path.resolve(PLUGIN_DIR, input.historyFile.trim())
     : path.join(defaultStateRoot, 'history.json')
   return {
     workbookPath,
+    autoCreateWorkbook: configuredWorkbook === null,
     historyFile,
     maxTextChars: boundedInteger(input.maxTextChars, DEFAULT_LIMITS.maxTextChars, 50, 20_000),
     maxVocabulary: boundedInteger(input.maxVocabulary, DEFAULT_LIMITS.maxVocabulary, 1, 60),
@@ -186,16 +198,68 @@ function logWarning(...parts) {
 }
 
 /**
+ * Open a local file through the operating system's default application. The
+ * launcher is detached and ignored: Windows Explorer and macOS `open` may
+ * return nonzero after they have already handed the file to Excel, so only
+ * spawn errors mean that the request could not be launched.
+ */
+export function openFileWithDefaultApp(target, options = {}) {
+  const platform = options.platform || process.platform
+  const launcher = options.spawnImpl || spawnChildProcess
+  const command = platform === 'win32' ? 'explorer.exe' : platform === 'darwin' ? 'open' : 'xdg-open'
+  return new Promise((resolve, reject) => {
+    let child
+    try {
+      child = launcher(command, [target], { detached: true, stdio: 'ignore' })
+    } catch (error) {
+      reject(error)
+      return
+    }
+    let settled = false
+    const finish = (callback, value) => {
+      if (settled) return
+      settled = true
+      callback(value)
+    }
+    child.once?.('error', error => finish(reject, error))
+    child.once?.('spawn', () => {
+      try { child.unref?.() } catch { /* already detached */ }
+      finish(resolve)
+    })
+  })
+}
+
+/**
  * Mount the Host half.
  * @param {object} ctx - Cordis Host context with webServer, llm and agentDefaultModel.
  * @param {object} [config] - Workbook, history and request settings from the bundle row.
+ * @param {object} [runtime] - Optional opener override used by tests.
  */
-export function apply(ctx, config = {}) {
+export function apply(ctx, config = {}, runtime = {}) {
   const settings = resolveSettings(config)
+  const openWorkbookApp = typeof runtime.openWorkbookApp === 'function' ? runtime.openWorkbookApp : openFileWithDefaultApp
   let disposed = false
   const exclusive = createExclusiveQueue(() => disposed)
   const activeRequests = new Set()
   let lastModelCatalog = null
+
+  /** Materialize the bundled empty vocabulary workbook for a fresh install. */
+  async function ensureWorkbookAvailable() {
+    if (!settings.autoCreateWorkbook) return
+    try {
+      const existing = await stat(settings.workbookPath)
+      if (existing.isFile()) return
+    } catch (error) {
+      if (describeFsError(error) !== 'ENOENT') return
+    }
+    try {
+      await mkdir(path.dirname(settings.workbookPath), { recursive: true })
+      await copyFile(WORKBOOK_TEMPLATE, settings.workbookPath, constants.COPYFILE_EXCL)
+    } catch (error) {
+      if (describeFsError(error) === 'EEXIST') return
+      throw new PluginError('WORKBOOK_MISSING', '无法创建默认词汇表，请确认 DSH 数据目录可写。', 503)
+    }
+  }
 
   function readDefaultSelection() {
     try {
@@ -259,6 +323,7 @@ export function apply(ctx, config = {}) {
   }
 
   async function readWorkbookSnapshot() {
+    await ensureWorkbookAvailable()
     let buffer
     try {
       buffer = await readFile(settings.workbookPath)
@@ -830,6 +895,28 @@ export function apply(ctx, config = {}) {
     })
   }
 
+  /** Open the connected workbook through the OS default spreadsheet app. */
+  async function openWorkbookFile() {
+    await ensureWorkbookAvailable()
+    let info
+    try {
+      info = await stat(settings.workbookPath)
+    } catch (error) {
+      if (describeFsError(error) === 'ENOENT') {
+        throw new PluginError('WORKBOOK_MISSING', '找不到项目词汇表，请检查插件配置中的 workbook 路径。', 503)
+      }
+      throw new PluginError('WORKBOOK_READ_FAILED', '无法读取词汇表，请确认文件可访问。', 503)
+    }
+    if (!info.isFile()) throw new PluginError('WORKBOOK_MISSING', '找不到项目词汇表，请检查插件配置中的 workbook 路径。', 503)
+    try {
+      await openWorkbookApp(settings.workbookPath)
+    } catch (error) {
+      logWarning('Could not open workbook with the default application:', error?.message || error)
+      throw new PluginError('WORKBOOK_OPEN_FAILED', '无法打开 Excel，请确认系统已安装可打开 .xlsx 文件的应用。', 503)
+    }
+    return { ok: true, name: path.basename(settings.workbookPath) }
+  }
+
   async function withClientSignal(response, operation) {
     const controller = new AbortController()
     const abortOnDisconnect = () => { if (!response.writableEnded) controller.abort() }
@@ -940,6 +1027,14 @@ export function apply(ctx, config = {}) {
           throw new PluginError('METHOD_NOT_ALLOWED', '不支持的请求方法。', 405)
         }
         await handleBackfill(request, response)
+        return
+      }
+      if (pathname === `${API_PREFIX}/open-workbook`) {
+        if (request.method !== 'POST') {
+          response.setHeader('allow', 'POST')
+          throw new PluginError('METHOD_NOT_ALLOWED', '不支持的请求方法。', 405)
+        }
+        sendJson(response, 200, await openWorkbookFile())
         return
       }
       throw new PluginError('NOT_FOUND', '找不到请求的接口。', 404)

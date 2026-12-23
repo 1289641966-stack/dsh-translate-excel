@@ -13,7 +13,7 @@ test('bundle manifest, metadata and icon satisfy the DSH plugin contract', async
   assert.equal(manifest.name, '@local/dsh-translate-excel')
   assert.equal(manifest.private, true)
   assert.equal(manifest.type, 'module')
-  assert.equal(manifest.engines.dsh, '^0.3.0-rc.3')
+  assert.equal(manifest.engines.dsh, '^0.3.0-rc.4')
   assert.equal(manifest.exports['.'], './index.js')
   assert.equal(manifest.exports['./client'], './client.js')
   assert.equal(manifest.exports['./icon'], './icon.svg')
@@ -24,10 +24,11 @@ test('bundle manifest, metadata and icon satisfy the DSH plugin contract', async
   for (const dependency of ['@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-layout', '@deepseek-ai/dsh-client-ui-sidebar', '@deepseek-ai/dsh-client-ui-slots']) {
     assert.ok(manifest.dsh.client.inject.includes(dependency), dependency)
   }
+  assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar-right'), 'right-sidebar tab registration dependency')
   const covered = file => manifest.files.some(pattern => pattern === file
     || (pattern === 'lib/*.js' && /^lib\/[^/]+\.js$/.test(file))
     || (pattern === 'locale/*.json' && /^locale\/[^/]+\.json$/.test(file)))
-  for (const file of ['index.js', 'client.js', 'cordis.patch.yml', 'locale/en.json', 'locale/zh.json', 'icon.svg', 'README.md', 'lib/workbook.js', 'lib/translation.js', 'lib/errors.js']) {
+  for (const file of ['index.js', 'client.js', 'cordis.patch.yml', 'locale/en.json', 'locale/zh.json', 'icon.svg', 'README.md', 'lib/workbook.js', 'lib/translation.js', 'lib/errors.js', 'assets/vocabulary-template.xlsx']) {
     assert.ok(covered(file), file)
     assert.ok((await stat(path.join(root, file))).isFile(), file)
   }
@@ -47,7 +48,7 @@ test('bundle manifest, metadata and icon satisfy the DSH plugin contract', async
   assert.match(patch, /insert:/)
   assert.match(patch, /id: translate-excel/)
   assert.match(patch, /name: '@local\/dsh-translate-excel'/)
-  assert.match(patch, /workbook: '\.\.\/英语词汇表\.xlsx'/)
+  assert.doesNotMatch(patch, /^\s*workbook:/m, 'a fresh install must not depend on the checkout layout')
 })
 
 test('client module registers the left entry, main page, and both UI locales', async () => {
@@ -57,12 +58,16 @@ test('client module registers the left entry, main page, and both UI locales', a
   assert.equal(registration.id, '@local/dsh-translate-excel')
   const ReactStub = { createElement() {}, useState() {}, useEffect() {}, useRef() {}, useCallback() {}, useMemo() {}, useReducer() {} }
   const plugin = registration.factory(id => { if (id === 'react') return ReactStub; throw new Error(`unexpected require ${id}`) })
-  assert.deepEqual([...plugin.inject], ['slots', 'locale'])
+  assert.deepEqual([...plugin.inject], ['slots', 'locale', 'sidebarRightTabs'])
   const registrations = []
   const cleanups = []
   const dictionaries = {}
+  const rightbarTypes = []
   const ctx = {
     effect(factory) { const dispose = factory(); cleanups.push(dispose); return dispose },
+    sidebarRightTabs: {
+      register(definition) { rightbarTypes.push(definition); return () => {} },
+    },
     locale: {
       register(namespace, locale, dictionary) { dictionaries[locale] = dictionary; return () => {} },
       bind() { return key => dictionaries.zh[key] ?? key },
@@ -87,7 +92,7 @@ test('client module registers the left entry, main page, and both UI locales', a
     assert.equal(typeof dictionaries.en[match[1]], 'string', 'en missing ' + match[1])
   }
   for (const code of ['EMPTY_INPUT', 'INPUT_TOO_LONG', 'UNSUPPORTED_LANGUAGE', 'WORKBOOK_MISSING', 'WORKBOOK_INVALID',
-    'WORKBOOK_READ_FAILED', 'WORKBOOK_WRITE_FAILED', 'WORKBOOK_CHANGED', 'MODEL_UNAVAILABLE', 'MODEL_TIMEOUT', 'MODEL_FAILED',
+    'WORKBOOK_READ_FAILED', 'WORKBOOK_WRITE_FAILED', 'WORKBOOK_CHANGED', 'WORKBOOK_OPEN_FAILED', 'MODEL_UNAVAILABLE', 'MODEL_TIMEOUT', 'MODEL_FAILED',
     'MODEL_BAD_OUTPUT', 'MODEL_TRUNCATED', 'NETWORK_ERROR', 'INVALID_STREAM', 'REQUEST_CANCELLED',
     'PLUGIN_DISPOSED', 'HISTORY_UNAVAILABLE', 'RETRY_NOT_FOUND', 'INTERNAL', 'UNKNOWN']) {
     assert.equal(typeof dictionaries.zh['error.' + code], 'string', 'zh error.' + code)
@@ -95,12 +100,30 @@ test('client module registers the left entry, main page, and both UI locales', a
   }
   const sidebar = registrations.find(item => item.options.name === 'sidebar.panellist')
   const main = registrations.find(item => item.options.name === 'main')
+  const rightbarBody = registrations.find(item => item.options.name === 'sidebar.right.pane.tab')
   assert.equal(sidebar.options.id, 'translate-excel')
   assert.equal(sidebar.options.order, 5)
   assert.equal(sidebar.options.label(), '翻译')
   assert.equal(main.options.key, 'translate-excel')
   assert.equal(typeof sidebar.component, 'function')
   assert.equal(typeof main.component, 'function')
+  assert.equal(rightbarTypes.length, 1)
+  const rightbarType = rightbarTypes[0]
+  assert.equal(rightbarType.id, '@local/dsh-translate-excel/rightbar')
+  assert.equal(rightbarType.kind, 'translate-excel')
+  assert.equal(rightbarType.keepMounted, true)
+  assert.equal(rightbarType.title(), '翻译')
+  assert.equal(rightbarType.guide.length, 1)
+  assert.equal(rightbarType.guide[0].id, 'translate')
+  assert.equal(rightbarType.guide[0].order, 40)
+  assert.equal(rightbarType.guide[0].title(), '翻译')
+  assert.match(rightbarType.guide[0].description(), /AI 校对/)
+  assert.equal(rightbarType.guide[0].icon, sidebar.component)
+  assert.ok(rightbarBody, 'right-sidebar tab body is registered')
+  assert.equal(rightbarBody.options.key, rightbarType.id)
+  assert.equal(rightbarBody.component, main.component)
+  assert.equal(typeof dictionaries.zh.rightbarDescription, 'string')
+  assert.equal(typeof dictionaries.en.rightbarDescription, 'string')
   for (const dispose of cleanups) if (typeof dispose === 'function') dispose()
 })
 
@@ -133,4 +156,9 @@ test('client source keeps styling on DSH theme tokens and avoids Harness UI pack
   assert.match(css, /@media \(max-width:380px\)/)
   assert.match(source, /model\.name \+ ' · ' \+ group\.name/)
   assert.match(source, /localizedProofreadError\(result\.error, t\)/)
+  assert.match(source, /className: 'ta-workbook-open'/)
+  assert.match(source, /h\(ExternalOpenIcon, \{ size: 13 \}\)/)
+  assert.match(source, /requestJson\(API \+ '\/open-workbook', \{ method: 'POST', body: '\{\}' \}\)/)
+  assert.match(css, /\.ta-workbook-open:not\(:disabled\):hover \.ta-workbook-name/)
+  assert.match(css, /\.ta-workbook-open-mark/)
 })

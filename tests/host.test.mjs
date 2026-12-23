@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { existsSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { apply, atomicWriteFile, sha256Hex } from '../index.js'
+import { EventEmitter } from 'node:events'
+import { apply, atomicWriteFile, openFileWithDefaultApp, sha256Hex } from '../index.js'
 import { TRANSLATION_SYSTEM_PROMPT, VOCABULARY_SYSTEM_PROMPT, PHONETICS_SYSTEM_PROMPT, PROOFREADING_SYSTEM_PROMPT } from '../lib/translation.js'
 import { loadWorkbook, summarizeWorkbook, missingPhoneticEntries } from '../lib/workbook.js'
 
@@ -124,17 +126,20 @@ function modelChunks(text) {
 const vocabJson = (vocabulary = [], phrases = []) => JSON.stringify({ vocabulary, phrases })
 const proofJson = (fields) => JSON.stringify(fields)
 
-async function harness(t, { maxTextChars = 6000, workbookPath, models } = {}) {
+async function harness(t, { maxTextChars = 6000, workbookPath, models, openWorkbookApp, autoWorkbook = false } = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'translate-excel-test-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
-  const workbook = workbookPath || path.join(directory, 'copy.xlsx')
-  if (!workbookPath) await copyFile(projectWorkbook, workbook)
+  const workbook = workbookPath || (autoWorkbook
+    ? path.join(process.env.DSH_HOME, 'translate-excel', '英语词汇表.xlsx')
+    : path.join(directory, 'copy.xlsx'))
+  if (!workbookPath && !autoWorkbook) await copyFile(projectWorkbook, workbook)
   const historyFile = path.join(directory, 'state', 'history.json')
   const routes = []
   const cleanup = []
   const queue = []
   const calls = []
   const streams = []
+  const opened = []
   const ctx = {
     effect(factory) {
       const disposer = factory()
@@ -209,7 +214,9 @@ async function harness(t, { maxTextChars = 6000, workbookPath, models } = {}) {
       },
     },
   }
-  apply(ctx, { workbook, historyFile, maxTextChars, timeoutMs: 5000, historyLimit: 5, maxOutputTokens: 2048 })
+  apply(ctx, {
+    ...(autoWorkbook ? {} : { workbook }), historyFile, maxTextChars, timeoutMs: 5000, historyLimit: 5, maxOutputTokens: 2048,
+  }, { openWorkbookApp: openWorkbookApp || (async target => { opened.push(target) }) })
   assert.equal(routes.length, 1)
   assert.equal(routes[0].kind, 'prefix')
   assert.equal(routes[0].path, API)
@@ -217,7 +224,7 @@ async function harness(t, { maxTextChars = 6000, workbookPath, models } = {}) {
   const handler = routes[0].handler
   let closed = false
   const h = {
-    directory, workbook, historyFile, routes, cleanup, queue, calls, streams, ctx, handler,
+    directory, workbook, historyFile, routes, cleanup, queue, calls, streams, opened, ctx, handler,
     state: () => call(handler, 'GET', '/state'),
     translate: (text, options) => callTranslation(handler, text, options),
     backfill: async () => {
@@ -228,6 +235,7 @@ async function harness(t, { maxTextChars = 6000, workbookPath, models } = {}) {
       return parseTranslationResponse(response)
     },
     retry: (id, options = {}) => call(handler, 'POST', '/retry-vocabulary', { id, ...options }),
+    openWorkbook: () => call(handler, 'POST', '/open-workbook', {}),
     enqueue: (...items) => { queue.push(...items) },
     /** Queue one streamed plain translation followed by one vocabulary JSON response. */
     enqueuePair: (translation, vocabulary = vocabJson()) => { queue.push(translation, vocabulary) },
@@ -270,6 +278,65 @@ test('state falls back to the current default when the model catalog is unavaila
   })
 })
 
+test('open-workbook launches the configured workbook through the OS opener without changing workbook or history', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  const before = await readFile(h.workbook)
+  const state = await h.state()
+  assert.equal(state.status, 200)
+  const opened = await h.openWorkbook()
+  assert.equal(opened.status, 200)
+  assert.deepEqual(opened.json, { ok: true, name: 'copy.xlsx' })
+  assert.deepEqual(h.opened, [h.workbook])
+  assert.deepEqual(await readFile(h.workbook), before)
+  assert.equal(h.calls.length, 0)
+  await assert.rejects(readFile(h.historyFile, 'utf8'), error => error.code === 'ENOENT')
+  const wrongMethod = await call(h.handler, 'GET', '/open-workbook')
+  assert.equal(wrongMethod.status, 405)
+  assert.deepEqual(h.opened, [h.workbook])
+})
+
+test('open-workbook reports a missing workbook or a failed application launch clearly', async t => {
+  const missing = await harness(t, { workbookPath: path.join(os.tmpdir(), 'translate-excel-open-missing-' + process.pid + '.xlsx') })
+  t.after(() => missing.close())
+  const missingResult = await missing.openWorkbook()
+  assert.equal(missingResult.status, 503)
+  assert.equal(missingResult.json.error.code, 'WORKBOOK_MISSING')
+  assert.deepEqual(missing.opened, [])
+
+  const broken = await harness(t, { openWorkbookApp: async () => { throw new Error('no spreadsheet application') } })
+  t.after(() => broken.close())
+  const failed = await broken.openWorkbook()
+  assert.equal(failed.status, 503)
+  assert.equal(failed.json.error.code, 'WORKBOOK_OPEN_FAILED')
+  assert.deepEqual(broken.opened, [])
+  assert.equal(broken.calls.length, 0)
+})
+
+test('default file launcher uses the platform opener, detaches it, and surfaces spawn failures', async () => {
+  for (const [platform, command] of [['win32', 'explorer.exe'], ['darwin', 'open'], ['linux', 'xdg-open']]) {
+    let called
+    let unrefed = false
+    const child = new EventEmitter()
+    child.unref = () => { unrefed = true }
+    const target = 'C:\\Users\\Test\\英语词汇表.xlsx'
+    const pending = openFileWithDefaultApp(target, { platform, spawnImpl: (name, args, options) => {
+      called = { name, args, options }
+      queueMicrotask(() => { child.emit('spawn') })
+      return child
+    } })
+    await pending
+    assert.deepEqual(called, { name: command, args: [target], options: { detached: true, stdio: 'ignore' } })
+    assert.equal(unrefed, true)
+  }
+  const broken = new EventEmitter()
+  const pending = openFileWithDefaultApp('/tmp/book.xlsx', { platform: 'linux', spawnImpl: () => {
+    queueMicrotask(() => { broken.emit('error', new Error('launcher unavailable')) })
+    return broken
+  } })
+  await assert.rejects(pending, /launcher unavailable/)
+})
+
 test('the selected available model drives translation and vocabulary while the DSH default stays unchanged', async t => {
   const h = await harness(t)
   t.after(() => h.close())
@@ -285,6 +352,35 @@ test('the selected available model drives translation and vocabulary while the D
   assert.deepEqual(h.calls.map(item => [item.config.provider, item.config.model]), [['other-provider', 'other-model'], ['other-provider', 'other-model']])
   assert.equal((await h.state()).json.models.default.model, 'fixture-model')
   assert.deepEqual(h.ctx.agentDefaultModel.currentSelection(), { provider: 'fixture-provider', model: 'fixture-model', reasoningEffort: 'max' })
+})
+
+test('a fresh GitHub-style install seeds an empty workbook in DSH_HOME and writes vocabulary into it', async t => {
+  const home = await mkdtemp(path.join(os.tmpdir(), 'translate-excel-home-'))
+  const previousHome = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  t.after(async () => {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    await rm(home, { recursive: true, force: true })
+  })
+  const h = await harness(t, { autoWorkbook: true })
+  t.after(() => h.close())
+
+  const initialState = await h.state()
+  assert.equal(initialState.status, 200)
+  assert.equal(initialState.json.workbook.name, '英语词汇表.xlsx')
+  assert.equal(initialState.json.workbook.stats.vocabulary.count, 0)
+  assert.equal(initialState.json.workbook.stats.phrases.count, 0)
+  assert.equal(existsSync(h.workbook), true, 'the default workbook is created before the first read')
+
+  h.enqueuePair('Hello world.', vocabJson([{ term: 'world', phonetic: '/wɜrld/', meaning: '世界' }], []))
+  const result = await h.translate('你好，世界。')
+  assert.equal(result.status, 200)
+  assert.equal(result.entry.vocabStatus, 'saved')
+
+  const after = summarizeWorkbook(loadWorkbook(await readFile(h.workbook)))
+  assert.equal(after.vocabulary.count, 1)
+  assert.equal(after.phrases.count, 0)
 })
 
 test('an unavailable or malformed model selection is rejected before any model call', async t => {

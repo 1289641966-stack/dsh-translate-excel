@@ -1,8 +1,25 @@
 {
   "name": "@local/dsh-translate-excel",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Left-sidebar Chinese–English translation with automatic Excel vocabulary recording.",
+  "description": "Chinese–English translation with AI proofreading and Excel vocabulary recording, available from the left sidebar and the right-sidebar guide.",
+  "license": "MIT",
+  "author": "1289641966-stack",
+  "homepage": "https://github.com/1289641966-stack/dsh-translate-excel#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/1289641966-stack/dsh-translate-excel.git"
+  },
+  "bugs": {
+    "url": "https://github.com/1289641966-stack/dsh-translate-excel/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "translation",
+    "excel",
+    "vocabulary"
+  ],
   "type": "module",
   "main": "./index.js",
   "scripts": {
@@ -22,10 +39,11 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
+    "assets/vocabulary-template.xlsx",
     "README.md"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.3"
+    "dsh": "^0.3.0-rc.4"
   },
   "dsh": {
     "bundle": {
@@ -37,6 +55,7 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-slots"
       ]

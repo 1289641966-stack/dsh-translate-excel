@@ -8,10 +8,13 @@ window.__ModuleLoader__.load({
     const API = '/api/translate-excel'
     const NS = 'translateExcel.ui'
     const PANEL_ID = 'translate-excel'
+    const RIGHTBAR_TAB_ID = '@local/dsh-translate-excel/rightbar'
+    const RIGHTBAR_KIND = 'translate-excel'
 
     const STRINGS = {
       zh: {
         panel: '翻译',
+        rightbarDescription: '中英互译 · AI 校对 · Excel 词汇记录',
         pageTitle: '翻译',
         directionPill: '中 ⇄ EN',
         subtitle: '仅翻译，不解答 · 自动识别语言 · 词汇入 Excel',
@@ -19,6 +22,9 @@ window.__ModuleLoader__.load({
         workbookConnected: '已连接',
         workbookError: '读取失败',
         refreshWorkbook: '刷新词汇表状态',
+        openWorkbook: '在 Excel 中打开',
+        openingWorkbook: '正在打开 Excel…',
+        openWorkbookFailed: '无法打开 Excel',
         loadingState: '正在读取词汇表和翻译记录…',
         stateErrorTitle: '暂时无法读取词汇表',
         retry: '重试',
@@ -84,6 +90,7 @@ window.__ModuleLoader__.load({
         'error.WORKBOOK_READ_FAILED': '无法读取词汇表，请确认文件可访问。',
         'error.WORKBOOK_WRITE_FAILED': '无法写入词汇表，请关闭占用该文件的 Excel 窗口并确认目录可写后重试。',
         'error.WORKBOOK_CHANGED': '词汇表刚刚被其它程序修改，本次未写入，请重新发送翻译。',
+        'error.WORKBOOK_OPEN_FAILED': '无法打开 Excel，请确认系统已安装可打开 .xlsx 文件的应用。',
         'error.MODEL_UNAVAILABLE': '所选模型当前不可用，请重新选择模型。',
         'error.MODEL_TIMEOUT': '翻译超时，请稍后重试。',
         'error.MODEL_FAILED': '翻译模型调用失败，请稍后重试。',
@@ -107,6 +114,7 @@ window.__ModuleLoader__.load({
       },
       en: {
         panel: 'Translate',
+        rightbarDescription: 'Chinese ↔ English · AI proofreading · Excel vocabulary',
         pageTitle: 'Translate',
         directionPill: '中 ⇄ EN',
         subtitle: 'Translation only · automatic language detection · vocabulary saved to Excel',
@@ -114,6 +122,9 @@ window.__ModuleLoader__.load({
         workbookConnected: 'Connected',
         workbookError: 'Unavailable',
         refreshWorkbook: 'Refresh workbook status',
+        openWorkbook: 'Open in Excel',
+        openingWorkbook: 'Opening Excel…',
+        openWorkbookFailed: 'Could not open Excel',
         loadingState: 'Loading the workbook and translation history…',
         stateErrorTitle: 'Could not read the vocabulary workbook',
         retry: 'Retry',
@@ -179,6 +190,7 @@ window.__ModuleLoader__.load({
         'error.WORKBOOK_READ_FAILED': 'The vocabulary workbook could not be read. Check that the file is accessible.',
         'error.WORKBOOK_WRITE_FAILED': 'The workbook could not be saved. Close Excel if it is holding the file, check that the folder is writable, and try again.',
         'error.WORKBOOK_CHANGED': 'The workbook was just changed by another program, so nothing was written. Please send the translation again.',
+        'error.WORKBOOK_OPEN_FAILED': 'Could not open Excel. Make sure an application that can open .xlsx files is installed.',
         'error.MODEL_UNAVAILABLE': 'The selected model is unavailable. Choose another model.',
         'error.MODEL_TIMEOUT': 'The translation timed out. Please try again.',
         'error.MODEL_FAILED': 'The translation model request failed. Please try again.',
@@ -296,6 +308,13 @@ window.__ModuleLoader__.load({
       return iconBase(size, [h('path', { key: 'a', d: 'M12 19V5M6.5 10.5 12 5l5.5 5.5' })], 'ta-send-icon', 2.1)
     }
 
+    function ExternalOpenIcon({ size = 13 }) {
+      return iconBase(size, [
+        h('path', { key: 'a', d: 'M14 5h5v5M19 5l-8 8' }),
+        h('path', { key: 'b', d: 'M11 6H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-4' }),
+      ], 'ta-open-workbook-mark', 1.8)
+    }
+
     function ProofreadIcon({ size = 14 }) {
       return iconBase(size, [
         h('path', { key: 'a', d: 'M12 3.2 19 6v5.2c0 4.4-2.8 7.5-7 9.6-4.2-2.1-7-5.2-7-9.6V6l7-2.8Z' }),
@@ -379,9 +398,16 @@ window.__ModuleLoader__.load({
 .ta-direction-pill { display:inline-flex; align-items:center; height:23px; padding:0 9px; border-radius:999px; color:var(--dsw-alias-brand-primary); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent); font-size:11px; line-height:18px; font-weight:600; letter-spacing:0.03em; white-space:nowrap; }
 .ta-subtitle { margin:2px 0 0; color:var(--dsw-alias-label-secondary); font-size:13px; line-height:20px; }
 .ta-workbook { display:flex; align-items:center; gap:10px; min-width:0; max-width:100%; padding:7px 7px 7px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:14px; background:var(--dsw-alias-bg-layer-1); }
+.ta-workbook-open { flex:0 1 auto; display:flex; align-items:center; gap:10px; min-width:0; margin:0; padding:0; border:0; border-radius:10px; background:transparent; color:inherit; text-align:left; cursor:pointer; }
+.ta-workbook-open:disabled { cursor:default; }
+.ta-workbook-open:not(:disabled):hover .ta-workbook-name { color:var(--dsw-alias-brand-primary); text-decoration:underline; text-underline-offset:2px; }
+.ta-workbook-open:not(:disabled):hover .ta-workbook-icon { background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 16%,transparent); }
+.ta-workbook-open:not(:disabled):hover .ta-workbook-open-mark { color:var(--dsw-alias-brand-primary); opacity:1; }
 .ta-workbook-icon { flex:none; display:flex; align-items:center; justify-content:center; width:32px; height:32px; color:var(--dsw-alias-state-success-primary); border-radius:10px; background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent); }
-.ta-workbook-info { min-width:0; }
-.ta-workbook-name { max-width:290px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; line-height:19px; font-weight:600; }
+.ta-workbook-info { display:block; min-width:0; }
+.ta-workbook-title-row { display:flex; align-items:center; gap:4px; min-width:0; }
+.ta-workbook-name { display:block; max-width:290px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; line-height:19px; font-weight:600; }
+.ta-workbook-open-mark { flex:none; display:inline-flex; align-items:center; justify-content:center; width:16px; height:19px; color:var(--dsw-alias-label-secondary); opacity:.72; transition:color .15s,opacity .15s; }
 .ta-workbook-meta { display:flex; align-items:center; flex-wrap:wrap; gap:2px 6px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:19px; }
 .ta-status-dot { flex:none; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--dsw-alias-state-idle-primary); }
 .ta-status-dot.is-ok { background:var(--dsw-alias-state-success-primary); }
@@ -968,7 +994,7 @@ window.__ModuleLoader__.load({
               h(RefreshIcon, { size: 13 }), t('retry')))))
     }
 
-    function WorkbookStatus({ snapshot, loading, error, refreshing, busy, backfill, t, lang, onRefresh, onBackfill }) {
+    function WorkbookStatus({ snapshot, loading, error, refreshing, busy, backfill, opening, t, lang, onRefresh, onBackfill, onOpen }) {
       const name = snapshot && snapshot.workbookName ? snapshot.workbookName : t('workbookFallback')
       const stats = snapshot && snapshot.stats ? snapshot.stats : null
       const missingPhonetics = snapshot && typeof snapshot.missingPhonetics === 'number' ? snapshot.missingPhonetics : 0
@@ -992,11 +1018,20 @@ window.__ModuleLoader__.load({
         statusLabel = t('loadingState')
         meta = h(React.Fragment, null, h('span', { className: 'ta-status-dot' }), h('span', null, t('loadingState')))
       }
+      const openLabel = opening ? t('openingWorkbook') : t('openWorkbook')
       return h('div', { className: 'ta-workbook', role: 'group', 'aria-label': name + ' — ' + statusLabel },
-        h('span', { className: 'ta-workbook-icon' }, h(SheetIcon, { size: 19 })),
-        h('div', { className: 'ta-workbook-info' },
-          h('div', { className: 'ta-workbook-name', title: name }, name),
-          h('div', { className: 'ta-workbook-meta' }, meta)),
+        h('button', {
+          type: 'button', className: 'ta-workbook-open', onClick: onOpen,
+          disabled: opening || loading || !snapshot, title: openLabel,
+          'aria-label': openLabel + ' ' + name, 'aria-busy': opening || undefined,
+        },
+          h('span', { className: 'ta-workbook-icon' }, h(SheetIcon, { size: 19 })),
+          h('span', { className: 'ta-workbook-info' },
+            h('span', { className: 'ta-workbook-title-row' },
+              h('span', { className: 'ta-workbook-name', title: name }, name),
+              h('span', { className: 'ta-workbook-open-mark', 'aria-hidden': true },
+                opening ? h(Spinner, { size: 13 }) : h(ExternalOpenIcon, { size: 13 }))),
+            h('span', { className: 'ta-workbook-meta' }, meta))),
         (missingPhonetics > 0 || filling) ? h('button', {
           type: 'button', className: 'ta-backfill-button', onClick: onBackfill,
           disabled: Boolean(busy) || loading || refreshing,
@@ -1056,11 +1091,14 @@ window.__ModuleLoader__.load({
         const [retry, setRetry] = useState({ retryingId: null, errorId: null, error: null })
         const [backfill, setBackfill] = useState({ running: false, done: 0, total: 0, error: null })
         const [modelKey, setModelKey] = useState('')
+        const [openingWorkbook, setOpeningWorkbook] = useState(false)
+        const [openWorkbookError, setOpenWorkbookError] = useState(null)
         const textareaRef = useRef(null)
         const scrollerRef = useRef(null)
         const pendingRef = useRef(false)
         const retryingRef = useRef(false)
         const backfillRef = useRef(false)
+        const openingWorkbookRef = useRef(false)
         const proofreadRef = useRef(initialProofreadRef.current)
         const modelKeyRef = useRef('')
         const modelRouteRef = useRef(null)
@@ -1092,7 +1130,7 @@ window.__ModuleLoader__.load({
               if (!cancelled && aliveRef.current) setLoading(false)
             }
           })()
-          return () => { cancelled = true; aliveRef.current = false; pendingRef.current = false; retryingRef.current = false; backfillRef.current = false }
+          return () => { cancelled = true; aliveRef.current = false; pendingRef.current = false; retryingRef.current = false; backfillRef.current = false; openingWorkbookRef.current = false }
         }, [])
 
         const refresh = useCallback(async (isInitialRetry) => {
@@ -1112,6 +1150,7 @@ window.__ModuleLoader__.load({
               history: payload.history,
             })
             setLoadError(null)
+            setOpenWorkbookError(null)
           } catch (error) {
             setLoadError(error)
           } finally {
@@ -1297,6 +1336,21 @@ window.__ModuleLoader__.load({
           }
         }, [])
 
+        const openWorkbook = useCallback(async () => {
+          if (openingWorkbookRef.current || !snapshotRef.current) return
+          openingWorkbookRef.current = true
+          if (aliveRef.current) setOpeningWorkbook(true)
+          setOpenWorkbookError(null)
+          try {
+            await requestJson(API + '/open-workbook', { method: 'POST', body: '{}' })
+          } catch (error) {
+            if (aliveRef.current) setOpenWorkbookError(error)
+          } finally {
+            openingWorkbookRef.current = false
+            if (aliveRef.current) setOpeningWorkbook(false)
+          }
+        }, [])
+
         const onToggleProofread = () => {
           setProofreadOn(previous => {
             const next = !previous
@@ -1349,11 +1403,14 @@ window.__ModuleLoader__.load({
                     h('span', { className: 'ta-direction-pill' }, t('directionPill'))),
                   h('p', { className: 'ta-subtitle' }, t('subtitle')))),
               h(WorkbookStatus, {
-                snapshot, loading, error: loadError, refreshing, busy, backfill, t, lang,
-                onRefresh: () => { refresh(false) }, onBackfill: backfillMissing,
+                snapshot, loading, error: loadError, refreshing, busy, backfill, opening: openingWorkbook, t, lang,
+                onRefresh: () => { refresh(false) }, onBackfill: backfillMissing, onOpen: openWorkbook,
               }))),
           h('div', { className: 'ta-body', ref: scrollerRef, 'aria-busy': loading || busy },
             h('div', { className: 'ta-body-inner' },
+              openWorkbookError ? h('div', { className: 'ta-banner', role: 'alert' },
+                h('span', { className: 'ta-banner-icon' }, h(AlertIcon, { size: 15 })),
+                h('span', { className: 'ta-banner-copy' }, t('openWorkbookFailed') + ': ' + localizedError(openWorkbookError, t))) : null,
               backfill.error ? h('div', { className: 'ta-banner', role: 'alert' },
                 h('span', { className: 'ta-banner-icon' }, h(AlertIcon, { size: 15 })),
                 h('span', { className: 'ta-banner-copy' }, t('backfillFailed') + '：' + localizedError(backfill.error, t))) : null,
@@ -1428,7 +1485,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale'],
+      inject: ['slots', 'locale', 'sidebarRightTabs'],
       apply(ctx) {
         ctx.effect(() => {
           const stopZh = ctx.locale.register(NS, 'zh', STRINGS.zh)
@@ -1450,6 +1507,24 @@ window.__ModuleLoader__.load({
           name: 'sidebar.panellist', id: PANEL_ID, order: 5,
           label: () => translate('panel'),
         }, PanelIcon))
+        // Register a real right-sidebar tab type whose guide entry becomes a
+        // start-screen doorway. Picking it replaces the guide with this page.
+        ctx.effect(() => ctx.sidebarRightTabs.register({
+          id: RIGHTBAR_TAB_ID,
+          kind: RIGHTBAR_KIND,
+          keepMounted: true,
+          title: () => translate('panel'),
+          guide: [{
+            id: 'translate',
+            order: 40,
+            title: () => translate('panel'),
+            description: () => translate('rightbarDescription'),
+            icon: PanelIcon,
+          }],
+        }), 'translate-excel: right sidebar tab type')
+        ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+          name: 'sidebar.right.pane.tab', key: RIGHTBAR_TAB_ID,
+        }, PageWithLocale))
       },
     }
   },
