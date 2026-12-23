@@ -25,6 +25,7 @@ import {
   WorkbookError, loadWorkbook, summarizeWorkbook, applyProposals, applyPhoneticUpdates,
   missingPhoneticEntries, normalizeTerm,
 } from './lib/workbook.js'
+import { trackNativeUninstall, removeOwnedPath } from './lib/uninstall.js'
 
 export const inject = ['webServer', 'llm', 'agentDefaultModel', 'modelController']
 
@@ -56,6 +57,7 @@ function resolveSettings(config) {
     ? path.resolve(PLUGIN_DIR, input.historyFile.trim())
     : path.join(defaultStateRoot, 'history.json')
   return {
+    defaultStateRoot,
     workbookPath,
     autoCreateWorkbook: configuredWorkbook === null,
     historyFile,
@@ -70,7 +72,7 @@ function resolveSettings(config) {
 
 function createExclusiveQueue(isDisposed) {
   let tail = Promise.resolve()
-  return (task) => {
+  const enqueue = (task) => {
     const guarded = async () => {
       if (isDisposed()) {
         throw new PluginError('PLUGIN_DISPOSED', '翻译插件已停用，请重新打开翻译页面。', 503)
@@ -81,6 +83,8 @@ function createExclusiveQueue(isDisposed) {
     tail = next.then(() => undefined, () => undefined)
     return next
   }
+  enqueue.idle = async () => { await tail }
+  return enqueue
 }
 
 function describeFsError(error) {
@@ -237,6 +241,7 @@ export function openFileWithDefaultApp(target, options = {}) {
  */
 export function apply(ctx, config = {}, runtime = {}) {
   const settings = resolveSettings(config)
+  const cleanupOnUninstall = trackNativeUninstall(ctx, '@local/dsh-translate-excel')
   const openWorkbookApp = typeof runtime.openWorkbookApp === 'function' ? runtime.openWorkbookApp : openFileWithDefaultApp
   let disposed = false
   const exclusive = createExclusiveQueue(() => disposed)
@@ -1053,9 +1058,19 @@ export function apply(ctx, config = {}, runtime = {}) {
     handler: (request, response) => handle(request, response),
   }), 'translate-excel: owner-only HTTP bridge')
 
-  ctx.effect(() => () => {
+  ctx.effect(() => async () => {
     disposed = true
     for (const controller of activeRequests) controller.abort()
     activeRequests.clear()
-  }, 'translate-excel: cancel active model requests on unload')
+    // Let an in-flight translation observe the abort before any uninstall data
+    // removal runs; this also prevents a late workbook save from recreating files.
+    await exclusive.idle()
+    if (!cleanupOnUninstall()) return
+    await removeOwnedPath(settings.defaultStateRoot)
+    // A history file explicitly configured outside the default state directory
+    // is plugin-generated state too. A user-supplied workbook is left intact.
+    const root = path.resolve(settings.defaultStateRoot)
+    const history = path.resolve(settings.historyFile)
+    if (history !== root && !history.startsWith(root + path.sep)) await removeOwnedPath(settings.historyFile)
+  }, 'translate-excel: cancel active model requests and remove plugin data on native uninstall')
 }

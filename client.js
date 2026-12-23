@@ -216,13 +216,24 @@ window.__ModuleLoader__.load({
 
     const MODEL_STORAGE_KEY = 'dsh-translate-excel:v1:selected-model'
     const PROOFREAD_STORAGE_KEY = 'dsh-translate-excel:v1:proofread'
+    // Keep these two page preferences in memory. Old versions persisted them
+    // in localStorage; move their values out and erase the legacy keys so an
+    // uninstall leaves no browser-side plugin data behind.
+    const transientSettings = new Map()
+    for (const key of [MODEL_STORAGE_KEY, PROOFREAD_STORAGE_KEY]) {
+      try {
+        const value = window.localStorage.getItem(key)
+        if (value !== null) transientSettings.set(key, value)
+        window.localStorage.removeItem(key)
+      } catch { /* storage can be unavailable in hardened webviews */ }
+    }
 
     function readStoredSetting(key) {
-      try { return window.localStorage.getItem(key) } catch { return null }
+      return transientSettings.has(key) ? transientSettings.get(key) : null
     }
 
     function writeStoredSetting(key, value) {
-      try { window.localStorage.setItem(key, value) } catch { /* storage can be unavailable in hardened webviews */ }
+      transientSettings.set(key, String(value))
     }
 
     function listModelOptions(models) {
