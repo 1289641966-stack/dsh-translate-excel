@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  TRANSLATION_SYSTEM_PROMPT, VOCABULARY_SYSTEM_PROMPT, PHONETICS_SYSTEM_PROMPT, TASK_PREFIX,
+  TRANSLATION_SYSTEM_PROMPT, VOCABULARY_SYSTEM_PROMPT, PHONETICS_SYSTEM_PROMPT, PROOFREADING_SYSTEM_PROMPT, TASK_PREFIX,
   detectDirection, buildTranslationUserPrompt, buildVocabularyUserPrompt, buildPhoneticsUserPrompt,
-  createBoundary, parseVocabularyResult, parsePhoneticResult, normalizePhonetic,
+  buildProofreadingUserPrompt, createBoundary, parseVocabularyResult, parsePhoneticResult, parseProofreadingResult,
+  normalizePhonetic,
   validateTranslation, classifyTerm, countOccurrences, prepareProposals,
 } from '../lib/translation.js'
 
@@ -21,12 +22,19 @@ test('prompts carry the task prefix, with plain-text translation first and JSON 
   assert.match(PHONETICS_SYSTEM_PROMPT, /"phonetics"/)
   assert.match(PHONETICS_SYSTEM_PROMPT, /通用美式英语/)
   assert.match(PHONETICS_SYSTEM_PROMPT, /缩写/)
+  assert.match(PROOFREADING_SYSTEM_PROMPT, /审校/)
+  assert.match(PROOFREADING_SYSTEM_PROMPT, /verdict/)
+  assert.match(PROOFREADING_SYSTEM_PROMPT, /不要为了不同而改写/)
   const phoneticsPrompt = buildPhoneticsUserPrompt([{ id: '0', term: 'qubit' }, { id: '1', term: 'Eq.' }], '<<<P>>>')
   assert.match(phoneticsPrompt, /<<<P>>>/)
   assert.match(phoneticsPrompt, /0\tqubit/)
   assert.match(phoneticsPrompt, /1\tEq\./)
-
   const zh = detectDirection('请翻译这句话')
+  const proofPrompt = buildProofreadingUserPrompt('量子纠缠。', 'Quantum entanglment.', zh, '<<<R>>>')
+  assert.match(proofPrompt, /<<<R>>>/)
+  assert.match(proofPrompt, /\[source\]\n量子纠缠。\n\[\/source\]/)
+  assert.match(proofPrompt, /\[draft\]\nQuantum entanglment\.\n\[\/draft\]/)
+  assert.match(proofPrompt, /中文（原文） → English（译文）/)
   const translationPrompt = buildTranslationUserPrompt('请翻译这句话', zh, '<<<BOUNDARY>>>')
   assert.match(translationPrompt, /<<<BOUNDARY>>>/)
   assert.match(translationPrompt, /第一阶段/)
@@ -82,6 +90,53 @@ test('phonetic normalization accepts IPA wrappers and rejects empty or English r
   assert.equal(parsed[0].id, '0')
   assert.throws(() => parsePhoneticResult('{"phonetics":"bad"}'), error => error.code === 'MODEL_BAD_OUTPUT')
   assert.throws(() => parsePhoneticResult('not json'), error => error.code === 'MODEL_BAD_OUTPUT')
+})
+
+test('proofreading keeps a passed draft verbatim and returns only substantive validated revisions', () => {
+  const zhEn = { sourceLang: 'zh', targetLang: 'en', code: 'zh-en' }
+  const passed = parseProofreadingResult(JSON.stringify({
+    verdict: 'pass', revisedTranslation: 'The model tried to paraphrase anyway.', summary: '准确、通顺，无需修改。',
+    issues: [{ original: '假的', draft: '假的', suggestion: '假的', reason: 'should be ignored' }],
+  }), { originalTranslation: 'Quantum entanglement is a resource.', direction: zhEn })
+  assert.equal(passed.status, 'passed')
+  assert.equal(passed.revisedTranslation, 'Quantum entanglement is a resource.')
+  assert.equal(passed.originalTranslation, passed.revisedTranslation)
+  assert.equal(passed.summary, '准确、通顺，无需修改。')
+  assert.deepEqual(passed.issues, [])
+
+  const unchanged = parseProofreadingResult(JSON.stringify({ verdict: 'revise', revisedTranslation: ' Same translation. \r\n', summary: '' }), {
+    originalTranslation: 'Same translation.', direction: zhEn,
+  })
+  assert.equal(unchanged.status, 'passed')
+  assert.equal(unchanged.revisedTranslation, 'Same translation.')
+  assert.match(unchanged.summary, /未发现/)
+
+  const revisedRaw = '```json\n' + JSON.stringify({
+    verdict: 'revise',
+    revisedTranslation: 'Quantum entanglement is a key resource for quantum information science.',
+    summary: '修正了搭配并统一术语。',
+    issues: [
+      { original: '核心资源', draft: 'core resource', suggestion: 'key resource', reason: '搭配更自然' },
+      { original: '量子信息科学', draft: 'quantum info science', suggestion: 'quantum information science', reason: '术语应使用全称' },
+      'not an issue',
+    ],
+  }) + '\n```'
+  const revised = parseProofreadingResult(revisedRaw, { originalTranslation: 'Quantum entanglement is a core resource for quantum info science.', direction: zhEn })
+  assert.equal(revised.status, 'revised')
+  assert.equal(revised.originalTranslation, 'Quantum entanglement is a core resource for quantum info science.')
+  assert.equal(revised.revisedTranslation, 'Quantum entanglement is a key resource for quantum information science.')
+  assert.equal(revised.issues.length, 2)
+  assert.deepEqual(revised.issues[0], { original: '核心资源', draft: 'core resource', suggestion: 'key resource', reason: '搭配更自然' })
+
+  const enZh = { sourceLang: 'en', targetLang: 'zh', code: 'en-zh' }
+  const revisedZh = parseProofreadingResult(JSON.stringify({ verdict: 'revise', revisedTranslation: '新方法显著提高了准确性。', summary: '修正表达。', issues: [] }), {
+    originalTranslation: '新方法大大地提高了准确性。', direction: enZh,
+  })
+  assert.equal(revisedZh.status, 'revised')
+  assert.equal(revisedZh.revisedTranslation, '新方法显著提高了准确性。')
+  for (const raw of ['not json', '{"verdict":"maybe","revisedTranslation":"x"}', '{"verdict":"revise","revisedTranslation":""}', '{"verdict":"revise","revisedTranslation":"Still English.","issues":[]}', '{"verdict":"revise","revisedTranslation":"有效的译文。","issues":"bad"}']) {
+    assert.throws(() => parseProofreadingResult(raw, { originalTranslation: 'Original translation.', direction: enZh }), error => error.code === 'MODEL_BAD_OUTPUT', raw)
+  }
 })
 
 test('translation target is checked for the requested script', () => {

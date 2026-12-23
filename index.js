@@ -13,9 +13,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PluginError } from './lib/errors.js'
 import {
-  TRANSLATION_SYSTEM_PROMPT, VOCABULARY_SYSTEM_PROMPT, PHONETICS_SYSTEM_PROMPT, DEFAULT_LIMITS,
+  TRANSLATION_SYSTEM_PROMPT, VOCABULARY_SYSTEM_PROMPT, PHONETICS_SYSTEM_PROMPT, PROOFREADING_SYSTEM_PROMPT, DEFAULT_LIMITS,
   detectDirection, buildTranslationUserPrompt, buildVocabularyUserPrompt, buildPhoneticsUserPrompt,
-  createBoundary, parseVocabularyResult, parsePhoneticResult, normalizePhonetic,
+  buildProofreadingUserPrompt, createBoundary, parseVocabularyResult, parsePhoneticResult,
+  parseProofreadingResult, normalizePhonetic,
   validateTranslation, prepareProposals,
 } from './lib/translation.js'
 import {
@@ -23,7 +24,7 @@ import {
   missingPhoneticEntries, normalizeTerm,
 } from './lib/workbook.js'
 
-export const inject = ['webServer', 'llm', 'agentDefaultModel']
+export const inject = ['webServer', 'llm', 'agentDefaultModel', 'modelController']
 
 const API_PREFIX = '/api/translate-excel'
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -194,6 +195,68 @@ export function apply(ctx, config = {}) {
   let disposed = false
   const exclusive = createExclusiveQueue(() => disposed)
   const activeRequests = new Set()
+  let lastModelCatalog = null
+
+  function readDefaultSelection() {
+    try {
+      const selection = ctx.agentDefaultModel.currentSelection()
+      if (selection && typeof selection.provider === 'string' && selection.provider.trim()
+        && typeof selection.model === 'string' && selection.model.trim()) {
+        return { provider: selection.provider.trim(), model: selection.model.trim() }
+      }
+    } catch { /* the live catalog is the fallback */ }
+    return undefined
+  }
+
+  function requestedModelSelection(value) {
+    if (value === undefined || value === null) return undefined
+    if (typeof value !== 'object' || Array.isArray(value)) {
+      throw new PluginError('MODEL_UNAVAILABLE', '所选模型无效，请重新选择模型。', 400)
+    }
+    const provider = typeof value.provider === 'string' ? value.provider.trim() : ''
+    const model = typeof value.model === 'string' ? value.model.trim() : ''
+    if (!provider || !model || provider.length > 200 || model.length > 300) {
+      throw new PluginError('MODEL_UNAVAILABLE', '所选模型无效，请重新选择模型。', 400)
+    }
+    if (lastModelCatalog && !lastModelCatalog.groups.some(group => group.id === provider && group.models.some(item => item.id === model))) {
+      throw new PluginError('MODEL_UNAVAILABLE', '所选模型当前不可用，请重新选择模型。', 400)
+    }
+    return { provider, model }
+  }
+
+  /** Live, routable model groups from DSH plus the current default. */
+  async function readModelCatalog() {
+    let raw
+    try {
+      raw = await ctx.modelController.catalog()
+    } catch (error) {
+      logWarning('Could not list available models:', error?.message || error)
+      raw = undefined
+    }
+    const groups = []
+    const seen = new Set()
+    for (const group of Array.isArray(raw?.groups) ? raw.groups : []) {
+      if (!group || typeof group.id !== 'string' || !group.id) continue
+      const models = []
+      for (const model of Array.isArray(group.models) ? group.models : []) {
+        if (!model || typeof model.id !== 'string' || !model.id) continue
+        const key = `${group.id}\u0000${model.id}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        models.push({ id: model.id, name: typeof model.name === 'string' && model.name.trim() ? model.name.trim() : model.id })
+      }
+      if (models.length) groups.push({ id: group.id, name: typeof group.name === 'string' && group.name.trim() ? group.name.trim() : group.id, models })
+    }
+    const current = readDefaultSelection()
+    const fromCatalog = raw?.default && typeof raw.default.provider === 'string' && typeof raw.default.model === 'string'
+      ? { provider: raw.default.provider, model: raw.default.model } : undefined
+    const fallback = current || fromCatalog
+    if (fallback && !groups.some(group => group.id === fallback.provider && group.models.some(model => model.id === fallback.model))) {
+      groups.unshift({ id: fallback.provider, name: fallback.provider, models: [{ id: fallback.model, name: fallback.model }] })
+    }
+    lastModelCatalog = { groups, default: fallback || null }
+    return lastModelCatalog
+  }
 
   async function readWorkbookSnapshot() {
     let buffer
@@ -274,6 +337,7 @@ export function apply(ctx, config = {}) {
           missingPhonetics: snapshot.missingPhonetics,
         },
         limits: { maxTextChars: settings.maxTextChars },
+        models: await readModelCatalog(),
         history: history.slice().reverse(),
       }
     })
@@ -285,16 +349,11 @@ export function apply(ctx, config = {}) {
   }
 
   /** One model call. Translation deltas are forwarded synchronously as they arrive. */
-  async function callModel({ system, user, clientSignal, onTextDelta }) {
+  async function callModel({ system, user, clientSignal, onTextDelta, selection }) {
     throwIfCancelled(clientSignal)
-    let selection
-    try {
-      selection = ctx.agentDefaultModel.currentSelection()
-    } catch {
-      selection = undefined
-    }
-    if (!selection || typeof selection.provider !== 'string' || typeof selection.model !== 'string') {
-      throw new PluginError('MODEL_UNAVAILABLE', '当前没有可用的默认模型，请先在 DSH 中选择模型。', 503)
+    const route = selection || readDefaultSelection()
+    if (!route) {
+      throw new PluginError('MODEL_UNAVAILABLE', '当前没有可用的模型，请先在 DSH 中选择模型。', 503)
     }
     const controller = new AbortController()
     activeRequests.add(controller)
@@ -314,8 +373,8 @@ export function apply(ctx, config = {}) {
       let prepared
       try {
         prepared = await ctx.llm.prepareCall({
-          provider: selection.provider,
-          model: selection.model,
+          provider: route.provider,
+          model: route.model,
           maxTokens: settings.maxOutputTokens,
         }, controller.signal, (controls, model) => {
           // Translation and vocabulary extraction are deterministic conversion
@@ -382,20 +441,21 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  async function translateTextWithModel(text, direction, clientSignal, emit) {
+  async function translateTextWithModel(text, direction, clientSignal, emit, modelSelection) {
     throwIfCancelled(clientSignal)
     const boundary = createBoundary(text)
     const raw = await callModel({
       system: TRANSLATION_SYSTEM_PROMPT,
       user: buildTranslationUserPrompt(text, direction, boundary),
       clientSignal,
+      selection: modelSelection,
       onTextDelta: (delta) => emit({ type: 'translation_delta', text: delta }),
     })
     throwIfCancelled(clientSignal)
     return validateTranslation(raw.trim(), direction)
   }
 
-  async function extractVocabularyWithModel(input, translation, direction, clientSignal) {
+  async function extractVocabularyWithModel(input, translation, direction, clientSignal, modelSelection) {
     let lastError
     for (let attempt = 0; attempt < 2; attempt += 1) {
       throwIfCancelled(clientSignal)
@@ -404,6 +464,7 @@ export function apply(ctx, config = {}) {
         system: VOCABULARY_SYSTEM_PROMPT,
         user: buildVocabularyUserPrompt(input, translation, direction, boundary),
         clientSignal,
+        selection: modelSelection,
       })
       try {
         return parseVocabularyResult(raw)
@@ -412,6 +473,29 @@ export function apply(ctx, config = {}) {
         const retryable = error instanceof PluginError && error.code === 'MODEL_BAD_OUTPUT'
         if (!retryable || attempt === 1) throw error
         logWarning('Vocabulary output was unusable; retrying once.')
+      }
+    }
+    throw lastError
+  }
+
+  async function proofreadTranslationWithModel(input, translation, direction, clientSignal, modelSelection) {
+    let lastError
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      throwIfCancelled(clientSignal)
+      const boundary = createBoundary(`${input}\n${translation}`)
+      const raw = await callModel({
+        system: PROOFREADING_SYSTEM_PROMPT,
+        user: buildProofreadingUserPrompt(input, translation, direction, boundary),
+        clientSignal,
+        selection: modelSelection,
+      })
+      try {
+        return parseProofreadingResult(raw, { originalTranslation: translation, direction })
+      } catch (error) {
+        lastError = error
+        const retryable = error instanceof PluginError && error.code === 'MODEL_BAD_OUTPUT'
+        if (!retryable || attempt === 1) throw error
+        logWarning('Proofreading output was unusable; retrying once.')
       }
     }
     throw lastError
@@ -568,7 +652,10 @@ export function apply(ctx, config = {}) {
     return { records: result.records, stats: result.stats, missingPhonetics: result.missingPhonetics }
   }
 
-  function makeEntry({ direction, input, translation, records, stats, missingPhonetics, vocabStatus = 'saved', vocabError }) {
+  function makeEntry({
+    direction, input, translation, records, stats, missingPhonetics, model, proofreading,
+    vocabStatus = 'saved', vocabError,
+  }) {
     return {
       id: randomUUID(),
       createdAt: new Date().toISOString(),
@@ -579,6 +666,8 @@ export function apply(ctx, config = {}) {
       records,
       stats,
       ...(typeof missingPhonetics === 'number' ? { missingPhonetics } : {}),
+      ...(model ? { model } : {}),
+      ...(proofreading ? { proofreading } : {}),
       vocabStatus,
       ...(vocabError ? { vocabError } : {}),
       workbook: path.basename(settings.workbookPath),
@@ -600,6 +689,9 @@ export function apply(ctx, config = {}) {
     }
     const direction = detectDirection(text)
     if (!direction) throw new PluginError('UNSUPPORTED_LANGUAGE', '未检测到中文或英文，请输入完整的句子。', 400)
+    const requestedModel = requestedModelSelection(input.model)
+    const model = requestedModel || readDefaultSelection()
+    const proofreadRequested = input.proofreading === true
 
     return exclusive(async () => {
       throwIfCancelled(clientSignal)
@@ -607,13 +699,34 @@ export function apply(ctx, config = {}) {
       // for reading or no longer follows the expected two-table format.
       const initialSnapshot = await readWorkbookSnapshot()
       throwIfCancelled(clientSignal)
-      emit({ type: 'start', sourceLang: direction.sourceLang, targetLang: direction.targetLang, directionCode: direction.code })
-      const translation = await translateTextWithModel(text, direction, clientSignal, emit)
+      emit({
+        type: 'start', sourceLang: direction.sourceLang, targetLang: direction.targetLang, directionCode: direction.code,
+        model: model || null, proofreading: proofreadRequested,
+      })
+      const draftTranslation = await translateTextWithModel(text, direction, clientSignal, emit, model)
       throwIfCancelled(clientSignal)
-      emit({ type: 'translation_done', translation })
+      emit({ type: 'translation_done', translation: draftTranslation, next: proofreadRequested ? 'proofreading' : 'vocabulary' })
+
+      let translation = draftTranslation
+      let proofreading
+      if (proofreadRequested) {
+        try {
+          proofreading = await proofreadTranslationWithModel(text, draftTranslation, direction, clientSignal, model)
+        } catch (error) {
+          if (error instanceof PluginError && (error.code === 'REQUEST_CANCELLED' || error.code === 'PLUGIN_DISPOSED')) throw error
+          if (clientSignal?.aborted) throw new PluginError('REQUEST_CANCELLED', '请求已取消。', 499)
+          if (disposed) throw new PluginError('PLUGIN_DISPOSED', '翻译插件已停用，请重新打开翻译页面。', 503)
+          logWarning('Proofreading failed; keeping the original translation:', error?.message || error)
+          proofreading = { status: 'failed', originalTranslation: draftTranslation, error: publicError(error) }
+        }
+        throwIfCancelled(clientSignal)
+        if (proofreading.status === 'revised') translation = proofreading.revisedTranslation
+        proofreading = { ...proofreading, model }
+        emit({ type: 'proofreading_done', proofreading })
+      }
 
       try {
-        const suggestions = await extractVocabularyWithModel(text, translation, direction, clientSignal)
+        const suggestions = await extractVocabularyWithModel(text, translation, direction, clientSignal, model)
         throwIfCancelled(clientSignal)
         const committed = await commitVocabulary({
           input: text, translation, direction, suggestions, clientSignal,
@@ -621,7 +734,7 @@ export function apply(ctx, config = {}) {
         })
         const entry = makeEntry({
           direction, input: text, translation, records: committed.records, stats: committed.stats,
-          missingPhonetics: committed.missingPhonetics, vocabStatus: 'saved',
+          missingPhonetics: committed.missingPhonetics, model, proofreading, vocabStatus: 'saved',
         })
         try {
           await appendHistoryEntry(entry)
@@ -643,6 +756,7 @@ export function apply(ctx, config = {}) {
         } catch { /* keep the initial stats */ }
         const entry = makeEntry({
           direction, input: text, translation, records: [], stats, missingPhonetics,
+          model, proofreading,
           vocabStatus: 'failed', vocabError: publicError(error),
         })
         try {
@@ -656,7 +770,7 @@ export function apply(ctx, config = {}) {
   }
 
   /** Retry only vocabulary extraction and Excel writing for a displayed translation. */
-  async function retryVocabulary(id, clientSignal) {
+  async function retryVocabulary(id, clientSignal, requestedModel) {
     if (typeof id !== 'string' || id.trim() === '') throw new PluginError('INVALID_REQUEST', '缺少要重试的记录。', 400)
     return exclusive(async () => {
       throwIfCancelled(clientSignal)
@@ -675,9 +789,12 @@ export function apply(ctx, config = {}) {
       if (!direction || typeof current.translation !== 'string') {
         throw new PluginError('RETRY_NOT_FOUND', '这条翻译记录不完整，无法重试写入词汇。', 422)
       }
+      const savedModel = current.model && typeof current.model.provider === 'string' && typeof current.model.model === 'string'
+        ? { provider: current.model.provider, model: current.model.model } : undefined
+      const model = requestedModelSelection(requestedModel) || savedModel || readDefaultSelection()
       let committed
       try {
-        const suggestions = await extractVocabularyWithModel(current.input, current.translation, direction, clientSignal)
+        const suggestions = await extractVocabularyWithModel(current.input, current.translation, direction, clientSignal, model)
         throwIfCancelled(clientSignal)
         committed = await commitVocabulary({
           input: current.input, translation: current.translation, direction, suggestions, clientSignal,
@@ -813,7 +930,7 @@ export function apply(ctx, config = {}) {
           throw new PluginError('METHOD_NOT_ALLOWED', '不支持的请求方法。', 405)
         }
         const body = await readJsonBody(request)
-        const result = await withClientSignal(response, signal => retryVocabulary(body.id, signal))
+        const result = await withClientSignal(response, signal => retryVocabulary(body.id, signal, body.model))
         sendJson(response, 200, result)
         return
       }

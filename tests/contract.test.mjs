@@ -77,6 +77,15 @@ test('client module registers the left entry, main page, and both UI locales', a
   plugin.apply(ctx)
   assert.deepEqual(Object.keys(dictionaries).sort(), ['en', 'zh'])
   assert.deepEqual(Object.keys(dictionaries.zh).sort(), Object.keys(dictionaries.en).sort())
+  for (const key of ['proofreadToggle', 'proofreadingPending', 'proofreadingShort', 'proofreadPassed', 'proofreadRevised', 'proofreadFailed', 'modelLabel', 'modelsEmpty',
+    'proofreadError.MODEL_TIMEOUT', 'proofreadError.MODEL_FAILED', 'proofreadError.MODEL_BAD_OUTPUT', 'proofreadError.MODEL_TRUNCATED', 'proofreadError.UNKNOWN']) {
+    assert.equal(typeof dictionaries.zh[key], 'string', 'zh ' + key)
+    assert.equal(typeof dictionaries.en[key], 'string', 'en ' + key)
+  }
+  for (const match of source.matchAll(/\bt\('([^']+)'\)/g)) {
+    assert.equal(typeof dictionaries.zh[match[1]], 'string', 'zh missing ' + match[1])
+    assert.equal(typeof dictionaries.en[match[1]], 'string', 'en missing ' + match[1])
+  }
   for (const code of ['EMPTY_INPUT', 'INPUT_TOO_LONG', 'UNSUPPORTED_LANGUAGE', 'WORKBOOK_MISSING', 'WORKBOOK_INVALID',
     'WORKBOOK_READ_FAILED', 'WORKBOOK_WRITE_FAILED', 'WORKBOOK_CHANGED', 'MODEL_UNAVAILABLE', 'MODEL_TIMEOUT', 'MODEL_FAILED',
     'MODEL_BAD_OUTPUT', 'MODEL_TRUNCATED', 'NETWORK_ERROR', 'INVALID_STREAM', 'REQUEST_CANCELLED',
@@ -112,4 +121,16 @@ test('client source keeps styling on DSH theme tokens and avoids Harness UI pack
   for (const match of css.matchAll(/var\(--dsw-alias-([a-z0-9-]+)\)/g)) assert.ok(allowed.has(match[1]), match[0])
   assert.match(css, /@media \(max-width:520px\)/)
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)/)
+  assert.match(source, /function ArrowUpIcon[\s\S]*?ta-send-icon/)
+  assert.match(css, /\.ta-root button\.ta-send \{ color:var\(--dsw-alias-bg-base\); \}/)
+  assert.match(css, /\.ta-root \.ta-send \.ta-send-icon \{[^}]*display:block !important/)
+  assert.ok(source.indexOf("className: 'ta-proofread-toggle'") < source.indexOf("className: 'ta-model-picker'"))
+  assert.ok(source.indexOf("className: 'ta-model-picker'") < source.lastIndexOf("type: 'submit', className: 'ta-send'"))
+  assert.match(source, /'aria-pressed': proofreadOn/)
+  assert.match(css, /\.ta-toggle-track \{[^}]*width:25px/)
+  assert.match(css, /\.ta-proofread-toggle\.is-active \.ta-toggle-thumb \{[^}]*transform:translateX/)
+  assert.match(css, /\.ta-proofread-pending-badge/)
+  assert.match(css, /@media \(max-width:380px\)/)
+  assert.match(source, /model\.name \+ ' · ' \+ group\.name/)
+  assert.match(source, /localizedProofreadError\(result\.error, t\)/)
 })

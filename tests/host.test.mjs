@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { apply, atomicWriteFile, sha256Hex } from '../index.js'
-import { TRANSLATION_SYSTEM_PROMPT, VOCABULARY_SYSTEM_PROMPT, PHONETICS_SYSTEM_PROMPT } from '../lib/translation.js'
+import { TRANSLATION_SYSTEM_PROMPT, VOCABULARY_SYSTEM_PROMPT, PHONETICS_SYSTEM_PROMPT, PROOFREADING_SYSTEM_PROMPT } from '../lib/translation.js'
 import { loadWorkbook, summarizeWorkbook, missingPhoneticEntries } from '../lib/workbook.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -104,8 +104,8 @@ function parseTranslationResponse(response) {
   }
 }
 
-async function callTranslation(handler, text) {
-  const request = makeRequest('POST', '/translate', { text })
+async function callTranslation(handler, text, options = {}) {
+  const request = makeRequest('POST', '/translate', { text, ...options })
   const response = makeResponse()
   await handler(request, response)
   await response.done
@@ -122,8 +122,9 @@ function modelChunks(text) {
 }
 
 const vocabJson = (vocabulary = [], phrases = []) => JSON.stringify({ vocabulary, phrases })
+const proofJson = (fields) => JSON.stringify(fields)
 
-async function harness(t, { maxTextChars = 6000, workbookPath } = {}) {
+async function harness(t, { maxTextChars = 6000, workbookPath, models } = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'translate-excel-test-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const workbook = workbookPath || path.join(directory, 'copy.xlsx')
@@ -190,6 +191,23 @@ async function harness(t, { maxTextChars = 6000, workbookPath } = {}) {
       },
     },
     agentDefaultModel: { currentSelection: () => ({ provider: 'fixture-provider', model: 'fixture-model', reasoningEffort: 'max' }) },
+    modelController: {
+      async catalog() {
+        if (typeof models === 'function') return models()
+        return models || {
+          default: { provider: 'fixture-provider', model: 'fixture-model', reasoningEffort: 'max' },
+          routableProviders: ['fixture-provider', 'other-provider'],
+          groups: [
+            { id: 'fixture-provider', name: 'Fixture Provider', models: [
+              { id: 'fixture-model', name: 'Fixture Model', description: 'Private description that need not reach the page' },
+              { id: 'proofread-model', name: 'Proofread Model', badge: { text: 'Fast', tone: 'info' } },
+            ] },
+            { id: 'other-provider', name: 'Other Provider', models: [{ id: 'other-model', name: 'Other Model' }] },
+          ],
+          failures: [{ id: 'offline', name: 'Offline Provider', message: 'not connected' }],
+        }
+      },
+    },
   }
   apply(ctx, { workbook, historyFile, maxTextChars, timeoutMs: 5000, historyLimit: 5, maxOutputTokens: 2048 })
   assert.equal(routes.length, 1)
@@ -201,7 +219,7 @@ async function harness(t, { maxTextChars = 6000, workbookPath } = {}) {
   const h = {
     directory, workbook, historyFile, routes, cleanup, queue, calls, streams, ctx, handler,
     state: () => call(handler, 'GET', '/state'),
-    translate: text => callTranslation(handler, text),
+    translate: (text, options) => callTranslation(handler, text, options),
     backfill: async () => {
       const request = makeRequest('POST', '/backfill-phonetics')
       const response = makeResponse()
@@ -209,7 +227,7 @@ async function harness(t, { maxTextChars = 6000, workbookPath } = {}) {
       await response.done
       return parseTranslationResponse(response)
     },
-    retry: id => call(handler, 'POST', '/retry-vocabulary', { id }),
+    retry: (id, options = {}) => call(handler, 'POST', '/retry-vocabulary', { id, ...options }),
     enqueue: (...items) => { queue.push(...items) },
     /** Queue one streamed plain translation followed by one vocabulary JSON response. */
     enqueuePair: (translation, vocabulary = vocabJson()) => { queue.push(translation, vocabulary) },
@@ -221,6 +239,155 @@ async function harness(t, { maxTextChars = 6000, workbookPath } = {}) {
   }
   return h
 }
+
+test('state exposes grouped routable models and the current default without provider internals', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  const state = await h.state()
+  assert.equal(state.status, 200)
+  assert.deepEqual(state.json.models, {
+    groups: [
+      { id: 'fixture-provider', name: 'Fixture Provider', models: [
+        { id: 'fixture-model', name: 'Fixture Model' },
+        { id: 'proofread-model', name: 'Proofread Model' },
+      ] },
+      { id: 'other-provider', name: 'Other Provider', models: [{ id: 'other-model', name: 'Other Model' }] },
+    ],
+    default: { provider: 'fixture-provider', model: 'fixture-model' },
+  })
+  assert.equal(JSON.stringify(state.json.models).includes('Private description'), false)
+  assert.equal(JSON.stringify(state.json.models).includes('not connected'), false)
+})
+
+test('state falls back to the current default when the model catalog is unavailable', async t => {
+  const h = await harness(t, { models: () => { throw new Error('catalog offline') } })
+  t.after(() => h.close())
+  const state = await h.state()
+  assert.equal(state.status, 200)
+  assert.deepEqual(state.json.models, {
+    groups: [{ id: 'fixture-provider', name: 'fixture-provider', models: [{ id: 'fixture-model', name: 'fixture-model' }] }],
+    default: { provider: 'fixture-provider', model: 'fixture-model' },
+  })
+})
+
+test('the selected available model drives translation and vocabulary while the DSH default stays unchanged', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  await h.state()
+  h.enqueuePair('Hello world.', vocabJson([{ term: 'world', phonetic: '/wɜrld/', meaning: '世界' }], []))
+  const selected = { provider: 'other-provider', model: 'other-model' }
+  const result = await h.translate('你好，世界。', { model: selected })
+  assert.equal(result.status, 200)
+  assert.equal(result.entry.translation, 'Hello world.')
+  assert.deepEqual(result.entry.model, selected)
+  assert.deepEqual(result.events.find(event => event.type === 'start').model, selected)
+  assert.equal(h.calls.length, 2)
+  assert.deepEqual(h.calls.map(item => [item.config.provider, item.config.model]), [['other-provider', 'other-model'], ['other-provider', 'other-model']])
+  assert.equal((await h.state()).json.models.default.model, 'fixture-model')
+  assert.deepEqual(h.ctx.agentDefaultModel.currentSelection(), { provider: 'fixture-provider', model: 'fixture-model', reasoningEffort: 'max' })
+})
+
+test('an unavailable or malformed model selection is rejected before any model call', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  await h.state()
+  for (const model of [{ provider: 'fixture-provider', model: 'missing' }, { provider: '', model: 'fixture-model' }, 'fixture-model']) {
+    const result = await h.translate('你好。', { model })
+    assert.equal(result.status, 400)
+    assert.equal(result.error.code, 'MODEL_UNAVAILABLE')
+    assert.equal(result.entry, undefined)
+  }
+  assert.equal(h.calls.length, 0)
+})
+
+test('AI proofreading pass keeps the streamed translation, emits progress, and uses the chosen model', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  await h.state()
+  const draft = 'Quantum entanglement is a key resource.'
+  h.enqueue(draft)
+  h.enqueue(proofJson({ verdict: 'pass', revisedTranslation: 'The model must not replace a passing draft.', summary: '准确、完整、自然，无需修改。', issues: [] }))
+  h.enqueue(vocabJson([{ term: 'entanglement', phonetic: '/ɪnˈtæŋɡəlmənt/', meaning: '纠缠' }], []))
+  const result = await h.translate('量子纠缠是核心资源。', { proofreading: true, model: { provider: 'other-provider', model: 'other-model' } })
+  assert.equal(result.status, 200)
+  assert.equal(result.entry.translation, draft)
+  assert.deepEqual(result.entry.model, { provider: 'other-provider', model: 'other-model' })
+  assert.equal(result.entry.proofreading.status, 'passed')
+  assert.equal(result.entry.proofreading.originalTranslation, draft)
+  assert.equal(result.entry.proofreading.revisedTranslation, draft)
+  assert.equal(result.entry.proofreading.summary, '准确、完整、自然，无需修改。')
+  assert.deepEqual(result.entry.proofreading.issues, [])
+  assert.deepEqual(result.entry.proofreading.model, { provider: 'other-provider', model: 'other-model' })
+  assert.equal(result.entry.records.length, 1)
+  assert.equal(result.entry.vocabStatus, 'saved')
+  assert.deepEqual(result.events.map(event => event.type), [
+    'start', 'translation_delta', 'translation_delta', 'translation_done', 'proofreading_done', 'phase', 'completed',
+  ])
+  assert.equal(result.events.find(event => event.type === 'translation_done').next, 'proofreading')
+  assert.equal(result.events.find(event => event.type === 'proofreading_done').proofreading.status, 'passed')
+  assert.equal(h.calls.length, 3)
+  assert.deepEqual(h.calls.map(item => item.config.model), ['other-model', 'other-model', 'other-model'])
+  assert.equal(h.streams[1].system, PROOFREADING_SYSTEM_PROMPT)
+  assert.equal(h.streams[2].system, VOCABULARY_SYSTEM_PROMPT)
+  assert.match(h.streams[1].messages[0].content[0].text, /量子纠缠是核心资源。/)
+  assert.match(h.streams[1].messages[0].content[0].text, /Quantum entanglement is a key resource\./)
+  const persisted = JSON.parse(await readFile(h.historyFile, 'utf8'))
+  assert.equal(persisted.entries[0].proofreading.status, 'passed')
+})
+
+test('AI proofreading revision becomes the final translation and vocabulary is extracted from it', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  const original = 'Quantum entanglement is a core resource for quantum info science.'
+  const revised = 'Quantum entanglement is a key resource for quantum information science.'
+  const issue = { original: '核心资源', draft: 'core resource', suggestion: 'key resource', reason: '搭配更自然' }
+  h.enqueue(original)
+  h.enqueue(proofJson({ verdict: 'revise', revisedTranslation: revised, summary: '修正一处搭配并补全术语。', issues: [issue] }))
+  h.enqueue(vocabJson([{ term: 'entanglement', phonetic: '/ɪnˈtæŋɡəlmənt/', meaning: '纠缠' }], []))
+  const result = await h.translate('量子纠缠是量子信息科学的核心资源。', { proofreading: true })
+  assert.equal(result.status, 200)
+  assert.equal(result.entry.translation, revised)
+  assert.equal(result.entry.proofreading.status, 'revised')
+  assert.equal(result.entry.proofreading.originalTranslation, original)
+  assert.equal(result.entry.proofreading.revisedTranslation, revised)
+  assert.deepEqual(result.entry.proofreading.issues, [issue])
+  assert.equal(result.events.find(event => event.type === 'translation_done').translation, original)
+  const done = result.events.find(event => event.type === 'proofreading_done').proofreading
+  assert.equal(done.revisedTranslation, revised)
+  assert.match(h.streams[2].messages[0].content[0].text, /Quantum entanglement is a key resource for quantum information science\./)
+  assert.equal(h.streams[2].messages[0].content[0].text.includes('quantum info science'), false)
+  assert.equal(result.entry.records[0].status, 'updated')
+  assert.equal(result.entry.vocabStatus, 'saved')
+  const persisted = JSON.parse(await readFile(h.historyFile, 'utf8'))
+  assert.equal(persisted.entries[0].translation, revised)
+  assert.equal(persisted.entries[0].proofreading.status, 'revised')
+})
+
+test('a failed AI proofreading pass is reported but keeps the translation and completes vocabulary', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  const draft = 'Quantum entanglement is a key resource.'
+  h.enqueue(draft)
+  h.enqueue('not json')
+  h.enqueue('still not json')
+  h.enqueue(vocabJson([{ term: 'entanglement', phonetic: '/ɪnˈtæŋɡəlmənt/', meaning: '纠缠' }], []))
+  const result = await h.translate('量子纠缠是核心资源。', { proofreading: true })
+  assert.equal(result.status, 200)
+  assert.equal(result.entry.translation, draft)
+  assert.equal(result.entry.proofreading.status, 'failed')
+  assert.equal(result.entry.proofreading.error.code, 'MODEL_BAD_OUTPUT')
+  assert.equal(result.entry.vocabStatus, 'saved')
+  assert.equal(result.entry.records.length, 1)
+  assert.equal(result.entry.proofreading.revisedTranslation, undefined)
+  assert.equal(h.calls.length, 4)
+  assert.deepEqual(h.calls.map(item => item.config.model), ['fixture-model', 'fixture-model', 'fixture-model', 'fixture-model'])
+  assert.equal(h.streams[1].system, PROOFREADING_SYSTEM_PROMPT)
+  assert.equal(h.streams[2].system, PROOFREADING_SYSTEM_PROMPT)
+  assert.equal(h.streams[3].system, VOCABULARY_SYSTEM_PROMPT)
+  const done = result.events.find(event => event.type === 'proofreading_done').proofreading
+  assert.equal(done.status, 'failed')
+  assert.equal(result.entry.vocabStatus, 'saved')
+})
 
 test('streaming translates both directions in order, then commits Excel and history', async t => {
   const h = await harness(t)
@@ -515,8 +682,9 @@ test('retry-vocabulary reuses the shown translation, writes once, and is idempot
     [{ term: 'quantum', phonetic: '/ˈkwɑntəm/', meaning: '量子' }, { term: 'entanglement', phonetic: '/ɪnˈtæŋɡəlmənt/', meaning: '纠缠' }],
     [{ term: 'quantum entanglement', phonetic: '/ˌkwɑntəm ɛnˈtæŋɡəlmənt/', meaning: '量子纠缠' }],
   )
+  await h.state()
   h.enqueue(goodVocabulary)
-  const retried = await h.retry(id)
+  const retried = await h.retry(id, { model: { provider: 'other-provider', model: 'other-model' } })
   assert.equal(retried.status, 200)
   assert.equal(retried.json.entry.id, id)
   assert.equal(retried.json.entry.createdAt, partial.entry.createdAt)
@@ -524,6 +692,8 @@ test('retry-vocabulary reuses the shown translation, writes once, and is idempot
   assert.equal(retried.json.entry.vocabError, undefined)
   assert.equal(retried.json.entry.records.length, 3)
   assert.equal(h.calls.length, 4)
+  assert.equal(h.calls[3].config.provider, 'other-provider')
+  assert.equal(h.calls[3].config.model, 'other-model')
   const afterFirstRetry = summarizeWorkbook(loadWorkbook(await readFile(h.workbook)))
   const beforeSecondRetry = await readFile(h.workbook)
   const again = await h.retry(id)

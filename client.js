@@ -54,6 +54,20 @@ window.__ModuleLoader__.load({
         backfillPhonetics: '补齐缺失音标',
         backfilling: '正在补齐音标',
         backfillFailed: '补齐音标没有完成',
+        proofreadToggle: 'AI 校对',
+        proofreadHintOn: 'AI 校对已开启：译文完成后自动检查准确性、语法、术语与表达。',
+        proofreadHintOff: '开启 AI 校对：译文完成后自动检查并修订。',
+        proofreadingPending: '译文已显示 · AI 正在校对准确性、语法、术语与表达…',
+        proofreadingShort: '校对中',
+        proofreadPassed: 'AI 校对通过',
+        proofreadRevised: 'AI 已校对并修订译文',
+        proofreadFailed: 'AI 校对未完成，已保留初译',
+        proofreadApplied: '当前显示的是校对后的译文，后续词汇也按此版本提取。',
+        proofreadOriginal: '查看 AI 初译',
+        proofreadOriginalSnippet: '原文',
+        proofreadChangeCount: '处修订',
+        modelLabel: '选择翻译与校对模型',
+        modelsEmpty: '暂无可用模型',
         translateFailed: '这次翻译没有完成',
         inputLabel: '输入要翻译的中文或英文',
         placeholder: '输入中文或英文，自动翻译并记录词汇…',
@@ -61,7 +75,7 @@ window.__ModuleLoader__.load({
         send: '翻译',
         sending: '翻译中',
         keyboardHint: 'Enter 发送 · Shift+Enter 换行',
-        footerNote: '由当前默认 DSH 模型处理，输入会发送给对应的模型服务。',
+        footerNote: '翻译、AI 校对和词汇提取均使用所选模型；输入会发送给对应的模型服务。',
         'error.EMPTY_INPUT': '请输入要翻译的中文或英文。',
         'error.INPUT_TOO_LONG': '内容超过长度限制，请分段后重试。',
         'error.UNSUPPORTED_LANGUAGE': '未检测到中文或英文，请输入完整的句子。',
@@ -70,7 +84,7 @@ window.__ModuleLoader__.load({
         'error.WORKBOOK_READ_FAILED': '无法读取词汇表，请确认文件可访问。',
         'error.WORKBOOK_WRITE_FAILED': '无法写入词汇表，请关闭占用该文件的 Excel 窗口并确认目录可写后重试。',
         'error.WORKBOOK_CHANGED': '词汇表刚刚被其它程序修改，本次未写入，请重新发送翻译。',
-        'error.MODEL_UNAVAILABLE': '当前没有可用的默认模型，请先在 DSH 中选择模型。',
+        'error.MODEL_UNAVAILABLE': '所选模型当前不可用，请重新选择模型。',
         'error.MODEL_TIMEOUT': '翻译超时，请稍后重试。',
         'error.MODEL_FAILED': '翻译模型调用失败，请稍后重试。',
         'error.MODEL_BAD_OUTPUT': '模型没有返回可用的结果，请重试。',
@@ -83,6 +97,13 @@ window.__ModuleLoader__.load({
         'error.RETRY_NOT_FOUND': '找不到这条翻译记录，可能已被清理。',
         'error.INTERNAL': '插件内部错误，请重试。',
         'error.UNKNOWN': '操作失败，请稍后重试。',
+        'proofreadError.MODEL_TIMEOUT': 'AI 校对超时，已保留初译并继续后续处理。',
+        'proofreadError.MODEL_FAILED': 'AI 校对模型暂时不可用，已保留初译并继续后续处理。',
+        'proofreadError.MODEL_BAD_OUTPUT': 'AI 校对返回的格式无效，已保留初译并继续后续处理。',
+        'proofreadError.MODEL_TRUNCATED': 'AI 校对输出被截断，已保留初译并继续后续处理。',
+        'proofreadError.MODEL_UNAVAILABLE': '校对模型当前不可用，已保留初译并继续后续处理。',
+        'proofreadError.INTERNAL': 'AI 校对遇到内部错误，已保留初译并继续后续处理。',
+        'proofreadError.UNKNOWN': 'AI 校对未完成，已保留初译并继续后续处理。',
       },
       en: {
         panel: 'Translate',
@@ -128,6 +149,20 @@ window.__ModuleLoader__.load({
         backfillPhonetics: 'Fill missing IPA',
         backfilling: 'Filling missing IPA',
         backfillFailed: 'Filling missing IPA could not be completed',
+        proofreadToggle: 'AI proofread',
+        proofreadHintOn: 'AI proofreading is on: translation accuracy, grammar, terminology, and fluency will be checked automatically.',
+        proofreadHintOff: 'Turn on AI proofreading to review and revise each translation automatically.',
+        proofreadingPending: 'Translation shown · AI is checking accuracy, grammar, terminology, and fluency…',
+        proofreadingShort: 'Proofreading',
+        proofreadPassed: 'AI proofreading passed',
+        proofreadRevised: 'AI proofreading revised the translation',
+        proofreadFailed: 'AI proofreading could not finish; the original translation was kept',
+        proofreadApplied: 'Showing the proofread translation; vocabulary below is extracted from this version.',
+        proofreadOriginal: 'View AI draft',
+        proofreadOriginalSnippet: 'Source',
+        proofreadChangeCount: 'revisions',
+        modelLabel: 'Choose the translation and proofreading model',
+        modelsEmpty: 'No models available',
         translateFailed: 'This translation could not be completed',
         inputLabel: 'Enter Chinese or English to translate',
         placeholder: 'Type Chinese or English to translate and record vocabulary…',
@@ -135,7 +170,7 @@ window.__ModuleLoader__.load({
         send: 'Translate',
         sending: 'Translating',
         keyboardHint: 'Enter to send · Shift+Enter for a new line',
-        footerNote: 'Processed by the current default DSH model; your input is sent to that model service.',
+        footerNote: 'Translation, AI proofreading, and vocabulary extraction use the selected model; your input is sent to that model service.',
         'error.EMPTY_INPUT': 'Enter Chinese or English to translate.',
         'error.INPUT_TOO_LONG': 'The text is too long. Try a shorter passage.',
         'error.UNSUPPORTED_LANGUAGE': 'No Chinese or English was detected. Enter a complete sentence.',
@@ -144,7 +179,7 @@ window.__ModuleLoader__.load({
         'error.WORKBOOK_READ_FAILED': 'The vocabulary workbook could not be read. Check that the file is accessible.',
         'error.WORKBOOK_WRITE_FAILED': 'The workbook could not be saved. Close Excel if it is holding the file, check that the folder is writable, and try again.',
         'error.WORKBOOK_CHANGED': 'The workbook was just changed by another program, so nothing was written. Please send the translation again.',
-        'error.MODEL_UNAVAILABLE': 'No default model is available. Choose a model in DSH first.',
+        'error.MODEL_UNAVAILABLE': 'The selected model is unavailable. Choose another model.',
         'error.MODEL_TIMEOUT': 'The translation timed out. Please try again.',
         'error.MODEL_FAILED': 'The translation model request failed. Please try again.',
         'error.MODEL_BAD_OUTPUT': 'The model did not return a usable result. Please try again.',
@@ -157,7 +192,56 @@ window.__ModuleLoader__.load({
         'error.RETRY_NOT_FOUND': 'That translation record could not be found. It may have been cleared.',
         'error.INTERNAL': 'The plugin hit an internal error. Please try again.',
         'error.UNKNOWN': 'The operation failed. Please try again.',
+        'proofreadError.MODEL_TIMEOUT': 'AI proofreading timed out. The original translation was kept and processing continues.',
+        'proofreadError.MODEL_FAILED': 'The proofreading model is temporarily unavailable. The original translation was kept and processing continues.',
+        'proofreadError.MODEL_BAD_OUTPUT': 'AI proofreading returned an invalid format. The original translation was kept and processing continues.',
+        'proofreadError.MODEL_TRUNCATED': 'AI proofreading output was truncated. The original translation was kept and processing continues.',
+        'proofreadError.MODEL_UNAVAILABLE': 'The proofreading model is unavailable. The original translation was kept and processing continues.',
+        'proofreadError.INTERNAL': 'AI proofreading hit an internal error. The original translation was kept and processing continues.',
+        'proofreadError.UNKNOWN': 'AI proofreading could not finish. The original translation was kept and processing continues.',
       },
+    }
+
+    const MODEL_STORAGE_KEY = 'dsh-translate-excel:v1:selected-model'
+    const PROOFREAD_STORAGE_KEY = 'dsh-translate-excel:v1:proofread'
+
+    function readStoredSetting(key) {
+      try { return window.localStorage.getItem(key) } catch { return null }
+    }
+
+    function writeStoredSetting(key, value) {
+      try { window.localStorage.setItem(key, value) } catch { /* storage can be unavailable in hardened webviews */ }
+    }
+
+    function listModelOptions(models) {
+      const options = []
+      const groups = models && Array.isArray(models.groups) ? models.groups : []
+      for (const group of groups) {
+        if (!group || typeof group.id !== 'string' || !Array.isArray(group.models)) continue
+        for (const model of group.models) {
+          if (!model || typeof model.id !== 'string') continue
+          const providerName = typeof group.name === 'string' && group.name ? group.name : group.id
+          const name = typeof model.name === 'string' && model.name ? model.name : model.id
+          options.push({
+            key: JSON.stringify([group.id, model.id]),
+            provider: group.id, model: model.id,
+            name, providerName, label: name + ' · ' + providerName,
+          })
+        }
+      }
+      return options
+    }
+
+    function chooseModelKey(models, preferred) {
+      const options = listModelOptions(models)
+      if (!options.length) return ''
+      if (preferred && options.some(option => option.key === preferred)) return preferred
+      const fallback = models && models.default
+      if (fallback) {
+        const match = options.find(option => option.provider === fallback.provider && option.model === fallback.model)
+        if (match) return match.key
+      }
+      return options[0].key
     }
 
     function iconBase(size, children, className, strokeWidth) {
@@ -209,7 +293,18 @@ window.__ModuleLoader__.load({
     }
 
     function ArrowUpIcon({ size = 17 }) {
-      return iconBase(size, [h('path', { key: 'a', d: 'M12 19V5M6.5 10.5 12 5l5.5 5.5' })], undefined, 2)
+      return iconBase(size, [h('path', { key: 'a', d: 'M12 19V5M6.5 10.5 12 5l5.5 5.5' })], 'ta-send-icon', 2.1)
+    }
+
+    function ProofreadIcon({ size = 14 }) {
+      return iconBase(size, [
+        h('path', { key: 'a', d: 'M12 3.2 19 6v5.2c0 4.4-2.8 7.5-7 9.6-4.2-2.1-7-5.2-7-9.6V6l7-2.8Z' }),
+        h('path', { key: 'b', d: 'm8.7 11.9 2.2 2.2 4.4-4.5' }),
+      ], undefined, 1.8)
+    }
+
+    function ChevronDownIcon({ size = 13 }) {
+      return iconBase(size, [h('path', { key: 'a', d: 'm6 9 6 6 6-6' })], undefined, 1.9)
     }
 
     function ArrowRightIcon({ size = 14 }) {
@@ -346,6 +441,7 @@ window.__ModuleLoader__.load({
 .ta-stream-caret { display:inline-block; width:2px; height:1.02em; margin-left:2px; vertical-align:-0.12em; border-radius:1px; background:var(--dsw-alias-brand-primary); animation:ta-caret .9s steps(2,start) infinite; }
 @keyframes ta-caret { 0%,45% { opacity:1; } 50%,100% { opacity:.12; } }
 .ta-stream-badge { display:inline-flex; align-items:center; gap:5px; height:20px; padding:0 7px; border-radius:999px; color:var(--dsw-alias-brand-primary); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,transparent); font-size:10.5px; font-weight:600; line-height:18px; white-space:nowrap; }
+.ta-proofread-pending-badge { margin-left:auto; display:inline-flex; align-items:center; gap:5px; height:20px; padding:0 7px; border-radius:999px; color:var(--dsw-alias-brand-primary); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 9%,transparent); font-size:10.5px; font-weight:600; line-height:18px; white-space:nowrap; }
 .ta-stream-dot { width:6px; height:6px; border-radius:50%; background:var(--dsw-alias-brand-primary); animation:ta-pulse 1.15s ease-in-out infinite; }
 @keyframes ta-pulse { 0%,100% { opacity:.35; transform:scale(.8); } 50% { opacity:1; transform:scale(1); } }
 .ta-stream-status { display:flex; align-items:center; gap:7px; margin-top:12px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:20px; }
@@ -356,6 +452,30 @@ window.__ModuleLoader__.load({
 .ta-vocab-warning-head { display:flex; align-items:center; gap:6px; color:var(--dsw-alias-state-warn-primary); font-size:12.5px; line-height:22px; font-weight:600; }
 .ta-vocab-warning p { margin:0; color:var(--dsw-alias-label-primary); font-size:12.5px; line-height:1.7; overflow-wrap:anywhere; }
 .ta-vocab-warning-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:2px; color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:20px; }
+.ta-proofread-note { display:flex; align-items:flex-start; flex-wrap:wrap; gap:4px 7px; margin-top:15px; padding-top:12px; border-top:1px solid var(--dsw-alias-border-l1); color:var(--dsw-alias-label-secondary); font-size:12px; line-height:20px; }
+.ta-proofread-note > svg { flex:none; margin-top:3px; }
+.ta-proofread-note.is-passed > svg { color:var(--dsw-alias-state-success-primary); }
+.ta-proofread-note.is-failed > svg { color:var(--dsw-alias-state-warn-primary); }
+.ta-proofread-note-title { flex:none; color:var(--dsw-alias-label-primary); font-weight:600; }
+.ta-proofread-note.is-passed .ta-proofread-note-title { color:var(--dsw-alias-state-success-primary); }
+.ta-proofread-note.is-failed .ta-proofread-note-title { color:var(--dsw-alias-state-warn-primary); }
+.ta-proofread-note-copy { flex:1 1 180px; min-width:0; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
+.ta-proofread-card { margin-top:15px; padding:12px 14px 11px; border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 24%,var(--dsw-alias-border-l1)); border-radius:12px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 4.5%,var(--dsw-alias-bg-base)); }
+.ta-proofread-head { display:flex; align-items:center; flex-wrap:wrap; gap:6px; color:var(--dsw-alias-brand-primary); font-size:12.5px; line-height:22px; font-weight:600; }
+.ta-proofread-head > svg { flex:none; }
+.ta-proofread-pill { display:inline-flex; align-items:center; height:19px; padding:0 7px; border-radius:999px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 11%,transparent); color:var(--dsw-alias-brand-primary); font-size:10.5px; line-height:18px; font-weight:600; }
+.ta-proofread-summary { margin:5px 0 0; color:var(--dsw-alias-label-primary); font-size:12.5px; line-height:1.7; overflow-wrap:anywhere; }
+.ta-proofread-issues { list-style:none; display:flex; flex-direction:column; gap:6px; margin:8px 0 0; padding:0; }
+.ta-proofread-issue { padding:7px 9px; border:1px solid color-mix(in srgb,var(--dsw-alias-border-l1) 86%,transparent); border-radius:9px; background:var(--dsw-alias-bg-base); }
+.ta-proofread-change { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 7px; font-size:12.5px; line-height:1.65; overflow-wrap:anywhere; }
+.ta-proofread-old { color:var(--dsw-alias-label-secondary); text-decoration:line-through; text-decoration-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 55%,transparent); }
+.ta-proofread-arrow { flex:none; color:var(--dsw-alias-label-secondary); }
+.ta-proofread-new { color:var(--dsw-alias-label-primary); font-weight:600; }
+.ta-proofread-reason { display:block; margin-top:2px; color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:1.65; overflow-wrap:anywhere; }
+.ta-proofread-foot { margin-top:7px; color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:18px; }
+.ta-proofread-details { margin-top:6px; color:var(--dsw-alias-label-secondary); font-size:11.5px; line-height:19px; }
+.ta-proofread-details summary { width:fit-content; color:var(--dsw-alias-brand-primary); cursor:pointer; outline-offset:3px; }
+.ta-proofread-original { margin-top:6px; padding:8px 9px; border-left:2px solid var(--dsw-alias-border-l2); border-radius:0 6px 6px 0; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-secondary); white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; line-height:1.7; }
 .ta-empty { width:100%; max-width:720px; margin:auto; padding:16px 0 20px; display:flex; flex-direction:column; align-items:center; text-align:center; }
 .ta-empty-art { display:flex; align-items:center; justify-content:center; gap:9px; margin-bottom:17px; }
 .ta-bubble-zh, .ta-bubble-en { width:62px; height:62px; display:flex; align-items:center; justify-content:center; font-size:24px; line-height:1; font-weight:600; }
@@ -410,15 +530,35 @@ window.__ModuleLoader__.load({
 .ta-composer-info { display:flex; align-items:center; gap:9px; flex-wrap:wrap; min-width:0; }
 .ta-auto-badge { display:inline-flex; align-items:center; gap:5px; height:24px; padding:0 8px; border-radius:999px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,transparent); color:var(--dsw-alias-brand-primary); font-size:10.5px; line-height:18px; font-weight:600; }
 .ta-key-hint { color:var(--dsw-alias-label-secondary); font-size:11px; line-height:18px; }
-.ta-composer-actions { display:flex; align-items:center; gap:9px; margin-left:auto; }
+.ta-composer-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-left:auto; }
 .ta-char-count { color:var(--dsw-alias-label-secondary); font-size:10.5px; line-height:18px; font-variant-numeric:tabular-nums; }
 .ta-send { display:inline-flex; align-items:center; justify-content:center; gap:5px; height:35px; padding:0 14px; border:1px solid transparent; border-radius:11px; background:var(--dsw-alias-brand-primary); color:var(--dsw-alias-bg-base); font-size:12.5px; line-height:20px; font-weight:600; white-space:nowrap; cursor:pointer; transition:opacity .15s,filter .15s; }
+.ta-root button.ta-send { color:var(--dsw-alias-bg-base); }
+.ta-root .ta-send .ta-send-icon { display:block !important; flex:0 0 auto; width:15px; height:15px; color:var(--dsw-alias-bg-base); stroke:var(--dsw-alias-bg-base); }
+.ta-root button.ta-primary-button { color:var(--dsw-alias-bg-base); }
 .ta-send:hover:not(:disabled) { filter:brightness(1.06); }
 .ta-send:disabled { opacity:.42; cursor:default; }
+.ta-proofread-toggle { display:inline-flex; align-items:center; justify-content:center; gap:5px; height:35px; padding:0 10px; border:1px solid var(--dsw-alias-border-l2); border-radius:11px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-secondary); font-size:12px !important; line-height:18px; font-weight:600; white-space:nowrap; cursor:pointer; transition:border-color .15s,background .15s,color .15s; }
+.ta-proofread-toggle:hover:not(:disabled) { border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 42%,var(--dsw-alias-border-l2)); color:var(--dsw-alias-label-primary); }
+.ta-proofread-toggle.is-active { border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 42%,var(--dsw-alias-border-l1)); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent); color:var(--dsw-alias-brand-primary); }
+.ta-proofread-toggle:disabled { opacity:.52; cursor:default; }
+.ta-proofread-toggle svg { flex:none; }
+.ta-toggle-track { position:relative; flex:none; display:inline-flex; align-items:center; width:25px; height:15px; padding:2px; border:1px solid var(--dsw-alias-border-l2); border-radius:999px; background:var(--dsw-alias-bg-layer-2); transition:background .15s,border-color .15s; }
+.ta-toggle-thumb { width:9px; height:9px; border-radius:50%; background:var(--dsw-alias-label-secondary); transition:transform .15s,background .15s; }
+.ta-proofread-toggle.is-active .ta-toggle-track { border-color:var(--dsw-alias-brand-primary); background:var(--dsw-alias-brand-primary); }
+.ta-proofread-toggle.is-active .ta-toggle-thumb { transform:translateX(10px); background:var(--dsw-alias-bg-base); }
+.ta-model-picker { position:relative; display:inline-flex; align-items:center; width:240px; max-width:100%; height:35px; min-width:0; border:1px solid var(--dsw-alias-border-l2); border-radius:11px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-secondary); transition:border-color .15s; }
+.ta-model-picker:hover { border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 42%,var(--dsw-alias-border-l2)); }
+.ta-model-picker:focus-within { border-color:var(--dsw-alias-brand-primary); outline:2px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 24%,transparent); outline-offset:1px; }
+.ta-model-icon { position:absolute; left:9px; display:inline-flex; pointer-events:none; color:var(--dsw-alias-brand-primary); }
+.ta-model-select { appearance:none; -webkit-appearance:none; width:100%; height:100%; padding:0 26px 0 29px; border:0; border-radius:inherit; outline:0; background:transparent; color:var(--dsw-alias-label-primary); font-family:inherit; font-size:12px !important; line-height:20px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; cursor:pointer; }
+.ta-model-select:disabled { opacity:.55; cursor:default; }
+.ta-model-caret { position:absolute; right:7px; display:inline-flex; pointer-events:none; color:var(--dsw-alias-label-secondary); }
 .ta-footnote { margin:8px 2px 0; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:17px; text-align:center; }
 @media (max-width:760px) {
   .ta-header-inner { padding-top:18px; padding-bottom:15px; }
   .ta-body-inner { padding-top:22px; padding-bottom:26px; }
+  .ta-model-picker { width:220px; }
   .ta-example-grid { grid-template-columns:1fr; }
   .ta-user-bubble { max-width:94%; }
   .ta-result-card { padding:17px 17px 15px; }
@@ -435,6 +575,8 @@ window.__ModuleLoader__.load({
   .ta-workbook-name { max-width:220px; }
   .ta-body-inner { padding:20px 14px 24px; }
   .ta-key-hint { display:none; }
+  .ta-model-picker { width:165px; }
+  .ta-proofread-toggle { padding:0 8px; }
   .ta-composer-wrap { padding:10px 13px 11px; }
   .ta-composer { padding-left:13px; border-radius:16px; }
   .ta-copy span { display:none; }
@@ -443,6 +585,18 @@ window.__ModuleLoader__.load({
   .ta-example-text { font-size:13px; }
   .ta-rule-note { font-size:11px; }
   .ta-result-card { padding:15px 14px 13px; border-radius:5px 15px 15px 15px; }
+}
+@media (max-width:380px) {
+  .ta-composer-actions { gap:6px; }
+  .ta-proofread-toggle { padding:0 7px; gap:4px; }
+  .ta-toggle-track { width:22px; }
+  .ta-toggle-thumb { width:8px; height:8px; }
+  .ta-proofread-toggle.is-active .ta-toggle-thumb { transform:translateX(8px); }
+  .ta-model-picker { width:110px; }
+  .ta-model-select { padding:0 21px 0 25px; font-size:11.5px !important; }
+  .ta-model-icon { left:7px; }
+  .ta-model-caret { right:5px; }
+  .ta-send { padding:0 10px; gap:4px; }
 }
 @media (prefers-reduced-motion:reduce) {
   .ta-root *, .ta-root *::before, .ta-root *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
@@ -455,6 +609,13 @@ window.__ModuleLoader__.load({
       if (mapped && mapped !== 'error.' + code) return mapped
       if (error && typeof error.message === 'string' && error.message.trim()) return error.message
       return t('error.UNKNOWN')
+    }
+
+    function localizedProofreadError(error, t) {
+      const code = error && typeof error.code === 'string' ? error.code : 'UNKNOWN'
+      const mapped = t('proofreadError.' + code)
+      if (mapped && mapped !== 'proofreadError.' + code) return mapped
+      return t('proofreadError.UNKNOWN')
     }
 
     function makeRemoteError(info, status) {
@@ -557,8 +718,12 @@ window.__ModuleLoader__.load({
     }
 
     /** POST /translate and deliver newline-delimited JSON events as they arrive. */
-    function streamTranslation(text, onEvent) {
-      return postNdjson(API + '/translate', { text }, onEvent)
+    function streamTranslation(text, options, onEvent) {
+      const settings = options || {}
+      const body = { text }
+      if (settings.proofreading) body.proofreading = true
+      if (settings.model && settings.model.provider && settings.model.model) body.model = settings.model
+      return postNdjson(API + '/translate', body, onEvent)
     }
 
     function formatNumber(value, lang) {
@@ -663,6 +828,45 @@ window.__ModuleLoader__.load({
         h('div', { className: 'ta-user-bubble', lang: lang || undefined }, text))
     }
 
+    function ProofreadingNotice({ result, t, targetLang }) {
+      if (!result) return null
+      const lang = targetLang === 'zh' ? 'zh-CN' : 'en'
+      if (result.status === 'failed') {
+        return h('div', { className: 'ta-proofread-note is-failed', role: 'status' },
+          h(AlertIcon, { size: 14 }),
+          h('span', { className: 'ta-proofread-note-title' }, t('proofreadFailed')),
+          h('span', { className: 'ta-proofread-note-copy', role: 'alert' }, localizedProofreadError(result.error, t)))
+      }
+      if (result.status === 'passed') {
+        return h('div', { className: 'ta-proofread-note is-passed', role: 'status' },
+          h(CheckIcon, { size: 15, circle: true }),
+          h('span', { className: 'ta-proofread-note-title' }, t('proofreadPassed')),
+          result.summary ? h('span', { className: 'ta-proofread-note-copy', lang: 'zh-CN' }, result.summary) : null)
+      }
+      const issues = Array.isArray(result.issues) ? result.issues : []
+      return h('div', { className: 'ta-proofread-card', role: 'group', 'aria-label': t('proofreadRevised') },
+        h('div', { className: 'ta-proofread-head' },
+          h(ProofreadIcon, { size: 15 }),
+          h('span', null, t('proofreadRevised')),
+          issues.length ? h('span', { className: 'ta-proofread-pill' }, issues.length + ' ' + t('proofreadChangeCount')) : null),
+        result.summary ? h('p', { className: 'ta-proofread-summary', lang: 'zh-CN' }, result.summary) : null,
+        issues.length ? h('ul', { className: 'ta-proofread-issues' },
+          issues.map((issue, index) => h('li', { className: 'ta-proofread-issue', key: index },
+            h('div', { className: 'ta-proofread-change' },
+              issue.draft ? h('span', { className: 'ta-proofread-old', lang }, issue.draft) : null,
+              issue.draft && issue.suggestion ? h('span', { className: 'ta-proofread-arrow', 'aria-hidden': true }, '→') : null,
+              issue.suggestion ? h('span', { className: 'ta-proofread-new', lang }, issue.suggestion) : null),
+            h('span', { className: 'ta-proofread-reason' },
+              issue.original ? t('proofreadOriginalSnippet') + ': ' + issue.original + ' · ' : '',
+              issue.reason)))) : null,
+        h('div', { className: 'ta-proofread-foot' }, t('proofreadApplied')),
+        result.originalTranslation && result.originalTranslation !== result.revisedTranslation
+          ? h('details', { className: 'ta-proofread-details' },
+            h('summary', null, t('proofreadOriginal')),
+            h('div', { className: 'ta-proofread-original', lang }, result.originalTranslation))
+          : null)
+    }
+
     function VocabWarning({ entry, retry, t }) {
       const retrying = retry.retryingId === entry.id
       const warning = retry.errorId === entry.id && retry.error ? retry.error : entry.vocabError
@@ -692,6 +896,7 @@ window.__ModuleLoader__.load({
             h(CopyButton, { text: entry.translation, t })),
           h('div', { className: 'ta-result-card' },
             h('div', { className: 'ta-translation', lang: entry.targetLang === 'zh' ? 'zh-CN' : 'en' }, entry.translation),
+            entry.proofreading ? h(ProofreadingNotice, { result: entry.proofreading, t, targetLang: entry.targetLang }) : null,
             vocabFailed
               ? h(VocabWarning, { entry, retry, t })
               : h(RecordGroups, { entry, lang, t }))))
@@ -705,7 +910,8 @@ window.__ModuleLoader__.load({
       const hasText = stream.translation.length > 0
       const targetEn = direction && direction.targetLang === 'en'
       const translating = stream.phase === 'translating'
-      return h('article', { className: 'ta-exchange' + (hasText ? '' : ' ta-exchange-pending'), 'aria-label': translating ? t('streamingLabel') : t('vocabularyPending') },
+      const checking = stream.phase === 'proofreading'
+      return h('article', { className: 'ta-exchange' + (hasText ? '' : ' ta-exchange-pending'), 'aria-label': translating ? t('streamingLabel') : checking ? t('proofreadingPending') : t('vocabularyPending') },
         h(UserMessage, {
           text: stream.text,
           lang: direction ? (direction.sourceLang === 'zh' ? 'zh-CN' : 'en') : undefined,
@@ -718,8 +924,10 @@ window.__ModuleLoader__.load({
             h('span', { className: 'ta-result-lang' }, targetEn ? 'EN' : '中文'),
             translating
               ? h('span', { className: 'ta-stream-badge' }, h('span', { className: 'ta-stream-dot', 'aria-hidden': true }), t('liveBadge'))
-              : h(CopyButton, { text: stream.translation, t })),
-          h('div', { className: 'ta-result-card', 'aria-busy': translating },
+              : checking
+                ? h('span', { className: 'ta-proofread-pending-badge', role: 'status' }, h(Spinner, { size: 13 }), t('proofreadingShort'))
+                : h(CopyButton, { text: stream.translation, t })),
+          h('div', { className: 'ta-result-card', 'aria-busy': translating || checking },
             hasText
               ? h(React.Fragment, null,
                 h('div', { className: 'ta-translation', lang: targetEn ? 'en' : 'zh-CN' },
@@ -729,9 +937,11 @@ window.__ModuleLoader__.load({
                   ? h('div', { className: 'ta-stream-status', role: 'status', 'aria-live': 'polite' },
                     h('span', { className: 'ta-stream-status-icon' }, h(Spinner, { size: 14 })),
                     h('span', null, t('streamingStatus')))
-                  : h('div', { className: 'ta-records-progress', role: 'status', 'aria-live': 'polite' },
-                    h('span', { className: 'ta-records-progress-icon' }, h(Spinner, { size: 15 })),
-                    h('span', null, stream.phase === 'saving' ? t('savingExcel') : t('vocabularyPending'))))
+                  : h(React.Fragment, null,
+                    stream.proofreading ? h(ProofreadingNotice, { result: stream.proofreading, t, targetLang: direction && direction.targetLang }) : null,
+                    h('div', { className: 'ta-records-progress', role: 'status', 'aria-live': 'polite' },
+                      h('span', { className: 'ta-records-progress-icon' }, h(Spinner, { size: 15 })),
+                      h('span', null, checking ? t('proofreadingPending') : stream.phase === 'saving' ? t('savingExcel') : t('vocabularyPending')))))
               : h(React.Fragment, null,
                 h('div', { className: 'ta-loading-top', role: 'status', 'aria-live': 'polite' },
                   h('span', null, t('streamingLabel')),
@@ -834,6 +1044,8 @@ window.__ModuleLoader__.load({
     function makePage(t, getLang) {
       return function TranslatePage() {
         const lang = getLang()
+        const initialProofreadRef = useRef(readStoredSetting(PROOFREAD_STORAGE_KEY) === '1')
+        const [proofreadOn, setProofreadOn] = useState(initialProofreadRef.current)
         const [snapshot, setSnapshot] = useState(null)
         const [loading, setLoading] = useState(true)
         const [loadError, setLoadError] = useState(null)
@@ -843,11 +1055,15 @@ window.__ModuleLoader__.load({
         const [failure, setFailure] = useState(null)
         const [retry, setRetry] = useState({ retryingId: null, errorId: null, error: null })
         const [backfill, setBackfill] = useState({ running: false, done: 0, total: 0, error: null })
+        const [modelKey, setModelKey] = useState('')
         const textareaRef = useRef(null)
         const scrollerRef = useRef(null)
         const pendingRef = useRef(false)
         const retryingRef = useRef(false)
         const backfillRef = useRef(false)
+        const proofreadRef = useRef(initialProofreadRef.current)
+        const modelKeyRef = useRef('')
+        const modelRouteRef = useRef(null)
         const composingRef = useRef(false)
         const aliveRef = useRef(true)
         const snapshotRef = useRef(null)
@@ -866,6 +1082,7 @@ window.__ModuleLoader__.load({
                 missingPhonetics: payload.workbook.missingPhonetics,
                 updatedAt: payload.workbook.updatedAt,
                 maxChars: payload.limits.maxTextChars,
+                models: payload.models,
                 history: payload.history,
               })
               setLoadError(null)
@@ -891,6 +1108,7 @@ window.__ModuleLoader__.load({
               missingPhonetics: payload.workbook.missingPhonetics,
               updatedAt: payload.workbook.updatedAt,
               maxChars: payload.limits.maxTextChars,
+              models: payload.models,
               history: payload.history,
             })
             setLoadError(null)
@@ -901,6 +1119,20 @@ window.__ModuleLoader__.load({
             setRefreshing(false)
           }
         }, [refreshing])
+
+        const modelOptions = listModelOptions(snapshot && snapshot.models)
+        useEffect(() => {
+          if (!snapshot || !snapshot.models) return
+          const preferred = modelKeyRef.current || readStoredSetting(MODEL_STORAGE_KEY) || ''
+          const next = chooseModelKey(snapshot.models, preferred)
+          if (next !== modelKeyRef.current) {
+            modelKeyRef.current = next
+            setModelKey(next)
+          }
+          if (next) writeStoredSetting(MODEL_STORAGE_KEY, next)
+        }, [snapshot && snapshot.models])
+        const selectedModel = modelOptions.find(option => option.key === modelKey) || null
+        modelRouteRef.current = selectedModel ? { provider: selectedModel.provider, model: selectedModel.model } : null
 
         const maxChars = snapshot && snapshot.maxChars ? snapshot.maxChars : 6000
 
@@ -936,9 +1168,12 @@ window.__ModuleLoader__.load({
             return
           }
           const guessed = detectDirectionForPending(text)
+          const modelAtSend = modelRouteRef.current ? { ...modelRouteRef.current } : null
+          const proofreadAtSend = Boolean(proofreadRef.current)
           pendingRef.current = true
           setStreaming({
             text, translation: '', phase: 'translating',
+            proofreading: null, proofread: proofreadAtSend, model: modelAtSend,
             sourceLang: guessed ? guessed.sourceLang : undefined,
             targetLang: guessed ? guessed.targetLang : undefined,
           })
@@ -947,14 +1182,22 @@ window.__ModuleLoader__.load({
           setInput('')
           let completed = false
           try {
-            await streamTranslation(text, (event) => {
+            await streamTranslation(text, { proofreading: proofreadAtSend, model: modelAtSend }, (event) => {
               if (!aliveRef.current) return
               if (event.type === 'start') {
                 setStreaming(previous => previous ? { ...previous, sourceLang: event.sourceLang, targetLang: event.targetLang } : previous)
               } else if (event.type === 'translation_delta') {
                 setStreaming(previous => previous ? { ...previous, translation: previous.translation + event.text, phase: 'translating' } : previous)
               } else if (event.type === 'translation_done') {
-                setStreaming(previous => previous ? { ...previous, translation: event.translation, phase: 'vocabulary' } : previous)
+                setStreaming(previous => previous ? { ...previous, translation: event.translation, phase: event.next === 'proofreading' ? 'proofreading' : 'vocabulary' } : previous)
+              } else if (event.type === 'proofreading_done') {
+                setStreaming(previous => previous ? {
+                  ...previous,
+                  translation: event.proofreading && event.proofreading.status === 'revised'
+                    ? event.proofreading.revisedTranslation : previous.translation,
+                  proofreading: event.proofreading || null,
+                  phase: 'vocabulary',
+                } : previous)
               } else if (event.type === 'phase' && event.phase === 'saving') {
                 setStreaming(previous => previous ? { ...previous, phase: 'saving' } : previous)
               } else if (event.type === 'completed') {
@@ -996,7 +1239,8 @@ window.__ModuleLoader__.load({
           retryingRef.current = true
           setRetry({ retryingId: id, errorId: null, error: null })
           try {
-            const payload = await requestJson(API + '/retry-vocabulary', { method: 'POST', body: JSON.stringify({ id }) })
+            const body = { id, ...(modelRouteRef.current ? { model: modelRouteRef.current } : {}) }
+            const payload = await requestJson(API + '/retry-vocabulary', { method: 'POST', body: JSON.stringify(body) })
             if (!aliveRef.current) return
             const updated = payload.entry
             setSnapshot(previous => previous ? {
@@ -1052,6 +1296,21 @@ window.__ModuleLoader__.load({
             setBackfill(previous => ({ ...previous, running: false, error }))
           }
         }, [])
+
+        const onToggleProofread = () => {
+          setProofreadOn(previous => {
+            const next = !previous
+            proofreadRef.current = next
+            writeStoredSetting(PROOFREAD_STORAGE_KEY, next ? '1' : '0')
+            return next
+          })
+        }
+        const onModelChange = (event) => {
+          const next = String(event.target.value || '')
+          modelKeyRef.current = next
+          setModelKey(next)
+          writeStoredSetting(MODEL_STORAGE_KEY, next)
+        }
 
         const busy = Boolean(streaming) || Boolean(retry.retryingId) || Boolean(backfill.running)
         const canSubmit = Boolean(snapshot) && !busy && input.trim().length > 0
@@ -1134,6 +1393,30 @@ window.__ModuleLoader__.load({
                     h('span', { id: 'ta-composer-hint', className: 'ta-key-hint' }, t('keyboardHint'))),
                   h('div', { className: 'ta-composer-actions' },
                     input.length > Math.floor(maxChars * 0.8) ? h('span', { className: 'ta-char-count' }, input.length + ' / ' + maxChars) : null,
+                    h('button', {
+                      type: 'button',
+                      className: 'ta-proofread-toggle' + (proofreadOn ? ' is-active' : ''),
+                      onClick: onToggleProofread, disabled: busy || loading || !snapshot,
+                      'aria-pressed': proofreadOn,
+                      title: proofreadOn ? t('proofreadHintOn') : t('proofreadHintOff'),
+                    }, h('span', { className: 'ta-toggle-track', 'aria-hidden': true },
+                      h('span', { className: 'ta-toggle-thumb' })), h('span', null, t('proofreadToggle'))),
+                    h('span', {
+                      className: 'ta-model-picker',
+                      title: selectedModel ? t('modelLabel') + ' · ' + selectedModel.providerName + ' / ' + selectedModel.name : t('modelLabel'),
+                    },
+                      h('span', { className: 'ta-model-icon' }, h(SparkIcon, { size: 13 })),
+                      modelOptions.length
+                        ? h('select', {
+                          className: 'ta-model-select', 'aria-label': t('modelLabel'), value: selectedModel ? selectedModel.key : modelOptions[0].key,
+                          onChange: onModelChange, disabled: busy || loading || !snapshot,
+                          title: selectedModel ? selectedModel.providerName + ' / ' + selectedModel.name : undefined,
+                        }, snapshot.models.groups.map(group => h('optgroup', { key: group.id, label: group.name },
+                          group.models.map(model => h('option', { key: group.id + ':' + model.id, value: JSON.stringify([group.id, model.id]) },
+                            model.name + ' · ' + group.name)))))
+                        : h('select', { className: 'ta-model-select', 'aria-label': t('modelLabel'), value: '', disabled: true },
+                          h('option', { value: '' }, t('modelsEmpty'))),
+                      h('span', { className: 'ta-model-caret', 'aria-hidden': true }, h(ChevronDownIcon, { size: 13 }))),
                     h('button', {
                       type: 'submit', className: 'ta-send', disabled: !canSubmit,
                       title: streaming ? t('sending') : retry.retryingId ? t('retryingVocab') : t('send'),
