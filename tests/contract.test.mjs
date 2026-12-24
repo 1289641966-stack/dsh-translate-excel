@@ -83,6 +83,7 @@ test('client module registers the left entry, main page, and both UI locales', a
   assert.deepEqual(Object.keys(dictionaries).sort(), ['en', 'zh'])
   assert.deepEqual(Object.keys(dictionaries.zh).sort(), Object.keys(dictionaries.en).sort())
   for (const key of ['proofreadToggle', 'proofreadingPending', 'proofreadingShort', 'proofreadPassed', 'proofreadRevised', 'proofreadFailed', 'modelLabel', 'modelsEmpty',
+    'chooseLocation', 'locationDialogTitle', 'locationSave', 'locationConflictNote', 'locationSavedNew', 'locationPickFailed',
     'proofreadError.MODEL_TIMEOUT', 'proofreadError.MODEL_FAILED', 'proofreadError.MODEL_BAD_OUTPUT', 'proofreadError.MODEL_TRUNCATED', 'proofreadError.UNKNOWN']) {
     assert.equal(typeof dictionaries.zh[key], 'string', 'zh ' + key)
     assert.equal(typeof dictionaries.en[key], 'string', 'en ' + key)
@@ -93,6 +94,8 @@ test('client module registers the left entry, main page, and both UI locales', a
   }
   for (const code of ['EMPTY_INPUT', 'INPUT_TOO_LONG', 'UNSUPPORTED_LANGUAGE', 'WORKBOOK_MISSING', 'WORKBOOK_INVALID',
     'WORKBOOK_READ_FAILED', 'WORKBOOK_WRITE_FAILED', 'WORKBOOK_CHANGED', 'WORKBOOK_OPEN_FAILED', 'MODEL_UNAVAILABLE', 'MODEL_TIMEOUT', 'MODEL_FAILED',
+    'INVALID_WORKBOOK_NAME', 'INVALID_SAVE_LOCATION', 'CONFIG_UNAVAILABLE', 'WORKBOOK_DESTINATION_EXISTS', 'WORKBOOK_DESTINATION_INVALID',
+    'WORKBOOK_DESTINATION_MISSING', 'WORKBOOK_COPY_FAILED', 'LOCATION_SAVE_FAILED',
     'MODEL_BAD_OUTPUT', 'MODEL_TRUNCATED', 'NETWORK_ERROR', 'INVALID_STREAM', 'REQUEST_CANCELLED',
     'PLUGIN_DISPOSED', 'HISTORY_UNAVAILABLE', 'RETRY_NOT_FOUND', 'INTERNAL', 'UNKNOWN']) {
     assert.equal(typeof dictionaries.zh['error.' + code], 'string', 'zh error.' + code)
@@ -161,4 +164,14 @@ test('client source keeps styling on DSH theme tokens and avoids Harness UI pack
   assert.match(source, /requestJson\(API \+ '\/open-workbook', \{ method: 'POST', body: '\{\}' \}\)/)
   assert.match(css, /\.ta-workbook-open:not\(:disabled\):hover \.ta-workbook-name/)
   assert.match(css, /\.ta-workbook-open-mark/)
+  assert.match(source, /function SaveLocationDialog/)
+  assert.match(source, /'aria-modal': true/, 'the save dialog must be modal for assistive technology')
+  assert.match(source, /function snapshotFromState/)
+  assert.match(source, /services\.pickDirectory\(\)/, 'the folder button uses the DSH directory picker')
+  assert.match(source, /requestJson\(API \+ '\/workbook-location'/)
+  assert.match(source, /WORKBOOK_DESTINATION_EXISTS/)
+  assert.match(source, /h\(SaveLocationDialog, \{/)
+  assert.match(css, /\.ta-modal-backdrop \{[^}]*position:fixed/)
+  assert.match(css, /\.ta-location-dialog \{[^}]*max-height:calc\(100vh - 40px\)/)
+  assert.match(css, /\.ta-location-foot button\.ta-location-primary/)
 })

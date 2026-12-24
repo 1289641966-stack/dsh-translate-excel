@@ -126,7 +126,10 @@ function modelChunks(text) {
 const vocabJson = (vocabulary = [], phrases = []) => JSON.stringify({ vocabulary, phrases })
 const proofJson = (fields) => JSON.stringify(fields)
 
-async function harness(t, { maxTextChars = 6000, workbookPath, models, openWorkbookApp, autoWorkbook = false } = {}) {
+async function harness(t, {
+  maxTextChars = 6000, workbookPath, models, openWorkbookApp, autoWorkbook = false,
+  configurable = false, configEditError,
+} = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'translate-excel-test-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const workbook = workbookPath || (autoWorkbook
@@ -140,6 +143,11 @@ async function harness(t, { maxTextChars = 6000, workbookPath, models, openWorkb
   const calls = []
   const streams = []
   const opened = []
+  const configEdits = []
+  const entry = { id: 'translate-excel' }
+  let currentConfig = {
+    ...(autoWorkbook ? {} : { workbook }), historyFile, maxTextChars, timeoutMs: 5000, historyLimit: 5, maxOutputTokens: 2048,
+  }
   const ctx = {
     effect(factory) {
       const disposer = factory()
@@ -214,17 +222,34 @@ async function harness(t, { maxTextChars = 6000, workbookPath, models, openWorkb
       },
     },
   }
-  apply(ctx, {
-    ...(autoWorkbook ? {} : { workbook }), historyFile, maxTextChars, timeoutMs: 5000, historyLimit: 5, maxOutputTokens: 2048,
-  }, { openWorkbookApp: openWorkbookApp || (async target => { opened.push(target) }) })
+  const runtime = { openWorkbookApp: openWorkbookApp || (async target => { opened.push(target) }) }
+  if (configurable) {
+    ctx.fiber = { entry }
+    ctx.get = (name) => name !== 'configEditor' ? undefined : {
+      async edit(target, change) {
+        assert.equal(target, entry)
+        if (configEditError) throw configEditError
+        const next = change({ ...currentConfig }, {})
+        configEdits.push(next)
+        // DSH awaits async effect disposers while reloading a plugin. Keep the
+        // stand-in faithful so a save triggered from inside a route cannot hide
+        // a disposal deadlock behind our own harness.
+        await Promise.all(cleanup.splice(0).reverse().map(dispose => dispose()))
+        currentConfig = next
+        apply(ctx, currentConfig, runtime)
+      },
+    }
+  }
+  apply(ctx, currentConfig, runtime)
   assert.equal(routes.length, 1)
   assert.equal(routes[0].kind, 'prefix')
   assert.equal(routes[0].path, API)
   assert.equal(routes[0].auth, 'required')
-  const handler = routes[0].handler
+  const handler = (...args) => routes[0].handler(...args)
   let closed = false
   const h = {
-    directory, workbook, historyFile, routes, cleanup, queue, calls, streams, opened, ctx, handler,
+    directory, workbook, historyFile, routes, cleanup, queue, calls, streams, opened, configEdits, ctx, handler,
+    get config() { return currentConfig },
     state: () => call(handler, 'GET', '/state'),
     translate: (text, options) => callTranslation(handler, text, options),
     backfill: async () => {
@@ -236,13 +261,14 @@ async function harness(t, { maxTextChars = 6000, workbookPath, models, openWorkb
     },
     retry: (id, options = {}) => call(handler, 'POST', '/retry-vocabulary', { id, ...options }),
     openWorkbook: () => call(handler, 'POST', '/open-workbook', {}),
+    saveLocation: body => call(handler, 'POST', '/workbook-location', body),
     enqueue: (...items) => { queue.push(...items) },
     /** Queue one streamed plain translation followed by one vocabulary JSON response. */
     enqueuePair: (translation, vocabulary = vocabJson()) => { queue.push(translation, vocabulary) },
-    close: () => {
+    close: async () => {
       if (closed) return
       closed = true
-      cleanup.reverse().forEach(dispose => dispose())
+      await Promise.all(cleanup.splice(0).reverse().map(dispose => dispose()))
     },
   }
   return h
@@ -335,6 +361,140 @@ test('default file launcher uses the platform opener, detaches it, and surfaces 
     return broken
   } })
   await assert.rejects(pending, /launcher unavailable/)
+})
+
+test('choosing a new workbook location copies current data, persists the path, and routes later translations there', async t => {
+  const h = await harness(t, { configurable: true })
+  t.after(() => h.close())
+  const original = await readFile(h.workbook)
+  const chosen = path.join(h.directory, 'chosen')
+  await mkdir(chosen)
+  const beforeState = await h.state()
+  assert.equal(beforeState.json.workbook.path, h.workbook)
+  assert.equal(beforeState.json.workbook.canRelocate, true)
+  const destination = path.join(chosen, '我的词汇表.xlsx')
+  const saved = await h.saveLocation({ directory: chosen, fileName: '我的词汇表' })
+  assert.equal(saved.status, 200)
+  assert.deepEqual(saved.json, {
+    ok: true, changed: true, mode: 'copied', workbook: { name: '我的词汇表.xlsx', path: destination },
+  })
+  assert.deepEqual(await readFile(destination), original)
+  assert.deepEqual(await readFile(h.workbook), original)
+  assert.equal(h.configEdits.length, 1)
+  assert.equal(h.configEdits[0].workbook, destination)
+  assert.equal(h.configEdits[0].historyLimit, 5)
+  assert.equal(h.config.workbook, destination)
+
+  const after = await h.state()
+  assert.equal(after.status, 200)
+  assert.equal(after.json.workbook.path, destination)
+  assert.equal(after.json.workbook.name, '我的词汇表.xlsx')
+  assert.deepEqual(after.json.workbook.stats, beforeState.json.workbook.stats)
+  assert.equal(after.json.workbook.canRelocate, true)
+
+  h.enqueuePair('Hello world.', vocabJson([{ term: 'world', phonetic: '/wɜrld/', meaning: '世界' }], []))
+  const translated = await h.translate('你好，世界。')
+  assert.equal(translated.status, 200)
+  assert.equal(translated.entry.vocabStatus, 'saved')
+  assert.deepEqual(await readFile(h.workbook), original, 'the former workbook remains untouched after switching')
+  const updated = summarizeWorkbook(loadWorkbook(await readFile(destination)))
+  assert.equal(updated.vocabulary.count, beforeState.json.workbook.stats.vocabulary.count + 1)
+  assert.equal(updated.phrases.count, beforeState.json.workbook.stats.phrases.count)
+})
+
+test('an existing destination is never overwritten and is adopted only after explicit confirmation', async t => {
+  const h = await harness(t, { configurable: true })
+  t.after(() => h.close())
+  const original = await readFile(h.workbook)
+  const chosen = path.join(h.directory, 'existing')
+  await mkdir(chosen)
+  const destination = path.join(chosen, '英语词汇表.xlsx')
+  const sentinel = Buffer.from('existing bytes must survive, even when they are not a workbook')
+  await writeFile(destination, sentinel)
+
+  const conflict = await h.saveLocation({ directory: chosen, fileName: '英语词汇表.xlsx' })
+  assert.equal(conflict.status, 409)
+  assert.equal(conflict.json.error.code, 'WORKBOOK_DESTINATION_EXISTS')
+  assert.deepEqual(await readFile(destination), sentinel)
+  assert.equal(h.configEdits.length, 0)
+  assert.equal(h.config.workbook, h.workbook)
+
+  const invalid = await h.saveLocation({ directory: chosen, fileName: '英语词汇表.xlsx', useExisting: true })
+  assert.equal(invalid.status, 409)
+  assert.equal(invalid.json.error.code, 'WORKBOOK_DESTINATION_INVALID')
+  assert.deepEqual(await readFile(destination), sentinel)
+  assert.equal(h.configEdits.length, 0)
+  assert.equal((await h.state()).json.workbook.path, h.workbook)
+
+  const existingBytes = await readFile(projectWorkbook)
+  await writeFile(destination, existingBytes)
+  const adopted = await h.saveLocation({ directory: chosen, fileName: '英语词汇表.xlsx', useExisting: true })
+  assert.equal(adopted.status, 200)
+  assert.deepEqual(adopted.json, {
+    ok: true, changed: true, mode: 'usedExisting', workbook: { name: '英语词汇表.xlsx', path: destination },
+  })
+  assert.deepEqual(await readFile(destination), existingBytes)
+  assert.deepEqual(await readFile(h.workbook), original)
+  assert.equal(h.configEdits.length, 1)
+  assert.equal(h.config.workbook, destination)
+  const state = await h.state()
+  assert.equal(state.json.workbook.path, destination)
+  assert.deepEqual(state.json.workbook.stats, summarizeWorkbook(loadWorkbook(existingBytes)))
+})
+
+test('workbook location validation rejects unsafe names and invalid folders without changing anything', async t => {
+  const plain = await harness(t)
+  t.after(() => plain.close())
+  const initialState = await plain.state()
+  assert.equal(initialState.json.workbook.canRelocate, false)
+  const folder = path.join(plain.directory, 'new-folder')
+  await mkdir(folder)
+  const unavailable = await plain.saveLocation({ directory: folder, fileName: 'book.xlsx' })
+  assert.equal(unavailable.status, 503)
+  assert.equal(unavailable.json.error.code, 'CONFIG_UNAVAILABLE')
+  assert.deepEqual(await readdir(folder), [])
+
+  const h = await harness(t, { configurable: true })
+  t.after(() => h.close())
+  const original = await readFile(h.workbook)
+  for (const fileName of ['', '   ', '../escape.xlsx', 'sub/escape.xlsx', 'sub\\escape.xlsx', 'foo.xls', 'CON.xlsx', 'name.', 'bad:name.xlsx', '.xlsx']) {
+    const result = await h.saveLocation({ directory: folder, fileName })
+    assert.equal(result.status, 400, fileName)
+    assert.equal(result.json.error.code, 'INVALID_WORKBOOK_NAME', fileName)
+  }
+  for (const directory of [path.join(h.directory, 'missing-folder'), 'relative-folder', path.join(h.workbook, 'not-a-folder')]) {
+    const result = await h.saveLocation({ directory, fileName: 'book.xlsx' })
+    assert.equal(result.status, 400, directory)
+    assert.equal(result.json.error.code, 'INVALID_SAVE_LOCATION', directory)
+  }
+  assert.deepEqual(await readdir(folder), [])
+  assert.deepEqual(await readFile(h.workbook), original)
+  assert.equal(h.configEdits.length, 0)
+
+  const unchanged = await h.saveLocation({ directory: path.dirname(h.workbook), fileName: path.basename(h.workbook) })
+  assert.equal(unchanged.status, 200)
+  assert.equal(unchanged.json.changed, false)
+  assert.equal(unchanged.json.mode, 'unchanged')
+  assert.equal(h.configEdits.length, 0)
+})
+
+test('a profile-save failure keeps the previous active location and reports the failure', async t => {
+  const h = await harness(t, { configurable: true, configEditError: new Error('profile write failed') })
+  t.after(() => h.close())
+  const original = await readFile(h.workbook)
+  const chosen = path.join(h.directory, 'chosen')
+  await mkdir(chosen)
+  const destination = path.join(chosen, '新位置.xlsx')
+  const saved = await h.saveLocation({ directory: chosen, fileName: '新位置.xlsx' })
+  assert.equal(saved.status, 503)
+  assert.equal(saved.json.error.code, 'LOCATION_SAVE_FAILED')
+  assert.deepEqual(await readFile(destination), original, 'the verified copy is left as a recoverable duplicate')
+  assert.deepEqual(await readFile(h.workbook), original)
+  assert.equal(h.configEdits.length, 0)
+  assert.equal(h.config.workbook, h.workbook)
+  const state = await h.state()
+  assert.equal(state.status, 200)
+  assert.equal(state.json.workbook.path, h.workbook)
 })
 
 test('the selected available model drives translation and vocabulary while the DSH default stays unchanged', async t => {

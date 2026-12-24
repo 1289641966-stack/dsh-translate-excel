@@ -25,6 +25,31 @@ window.__ModuleLoader__.load({
         openWorkbook: '在 Excel 中打开',
         openingWorkbook: '正在打开 Excel…',
         openWorkbookFailed: '无法打开 Excel',
+        chooseLocation: '保存位置',
+        locationDialogTitle: '选择词汇表保存位置',
+        locationDialogSubtitle: '后续翻译和补齐音标都会写入这里选择的词汇表。',
+        locationCurrentFile: '当前文件',
+        locationFolderLabel: '保存文件夹',
+        locationFolderPlaceholder: '选择文件夹，或输入完整路径',
+        locationChooseFolder: '选择文件夹…',
+        locationChoosingFolder: '正在选择…',
+        locationFileNameLabel: '文件名',
+        locationFileNameHint: '保存为 .xlsx；省略扩展名时会自动补上',
+        locationCopyNote: '保存时会复制当前词汇表到新位置，之后的翻译写入新文件；原文件会保留作备份。',
+        locationConflictNote: '目标位置已有同名文件。不会覆盖它：可以使用那里已有的词汇表并保留其中内容，或更改名称、位置。',
+        locationSave: '保存到这个位置',
+        locationSaving: '正在保存…',
+        locationCancel: '取消',
+        locationUseExisting: '使用已有词汇表',
+        locationEditAgain: '更改名称或位置',
+        locationClose: '关闭保存位置对话框',
+        locationSavedNew: '词汇表已保存到新位置，原文件保留作备份。后续翻译会写入新文件。',
+        locationUsedExisting: '已切换到已有词汇表，后续翻译会写入该文件。',
+        locationUnchanged: '保存位置没有变化。',
+        locationSavedTo: '当前词汇表：',
+        locationPickerUnavailable: '当前环境无法打开文件夹选择器，请直接输入文件夹的完整路径。',
+        locationPickFailed: '无法打开文件夹选择器，请直接输入文件夹的完整路径。',
+        locationDismiss: '知道了',
         loadingState: '正在读取词汇表和翻译记录…',
         stateErrorTitle: '暂时无法读取词汇表',
         retry: '重试',
@@ -91,6 +116,14 @@ window.__ModuleLoader__.load({
         'error.WORKBOOK_WRITE_FAILED': '无法写入词汇表，请关闭占用该文件的 Excel 窗口并确认目录可写后重试。',
         'error.WORKBOOK_CHANGED': '词汇表刚刚被其它程序修改，本次未写入，请重新发送翻译。',
         'error.WORKBOOK_OPEN_FAILED': '无法打开 Excel，请确认系统已安装可打开 .xlsx 文件的应用。',
+        'error.INVALID_WORKBOOK_NAME': '请输入有效的 .xlsx 文件名，不要包含路径分隔符或特殊字符。',
+        'error.INVALID_SAVE_LOCATION': '保存文件夹不存在或不可用，请重新选择。',
+        'error.CONFIG_UNAVAILABLE': '当前 DSH 环境无法保存词汇表位置，请检查插件配置。',
+        'error.WORKBOOK_DESTINATION_EXISTS': '目标位置已有同名文件，请确认要如何使用它。',
+        'error.WORKBOOK_DESTINATION_INVALID': '目标位置已有同名文件，但它不是可用的翻译词汇表，请更换文件名或保存位置。',
+        'error.WORKBOOK_DESTINATION_MISSING': '目标位置的词汇表已不存在，请重新选择保存位置。',
+        'error.WORKBOOK_COPY_FAILED': '无法将词汇表复制到所选位置，请确认文件夹可写并且有足够空间。',
+        'error.LOCATION_SAVE_FAILED': '无法保存新的词汇表位置。请检查 DSH 插件配置后重试。',
         'error.MODEL_UNAVAILABLE': '所选模型当前不可用，请重新选择模型。',
         'error.MODEL_TIMEOUT': '翻译超时，请稍后重试。',
         'error.MODEL_FAILED': '翻译模型调用失败，请稍后重试。',
@@ -125,6 +158,31 @@ window.__ModuleLoader__.load({
         openWorkbook: 'Open in Excel',
         openingWorkbook: 'Opening Excel…',
         openWorkbookFailed: 'Could not open Excel',
+        chooseLocation: 'Save location',
+        locationDialogTitle: 'Choose a workbook save location',
+        locationDialogSubtitle: 'Future translations and IPA backfills will use the workbook at this location.',
+        locationCurrentFile: 'Current file',
+        locationFolderLabel: 'Save folder',
+        locationFolderPlaceholder: 'Choose a folder or enter its full path',
+        locationChooseFolder: 'Choose folder…',
+        locationChoosingFolder: 'Choosing…',
+        locationFileNameLabel: 'File name',
+        locationFileNameHint: 'Saved as .xlsx; the extension is added automatically when omitted',
+        locationCopyNote: 'Saving copies the current workbook to the new location and sends future translations to the new file. The original stays as a backup.',
+        locationConflictNote: 'A file with this name already exists there. It will not be overwritten: you can use that existing workbook and keep its entries, or change the name or location.',
+        locationSave: 'Save to this location',
+        locationSaving: 'Saving…',
+        locationCancel: 'Cancel',
+        locationUseExisting: 'Use existing workbook',
+        locationEditAgain: 'Change name or location',
+        locationClose: 'Close save location dialog',
+        locationSavedNew: 'The workbook is saved at the new location and the original was kept as a backup. Future translations will use the new file.',
+        locationUsedExisting: 'Now using the existing workbook. Future translations will use that file.',
+        locationUnchanged: 'The save location did not change.',
+        locationSavedTo: 'Current workbook:',
+        locationPickerUnavailable: 'Folder picking is unavailable here. Enter the full folder path instead.',
+        locationPickFailed: 'Could not open the folder picker. Enter the full folder path instead.',
+        locationDismiss: 'Dismiss',
         loadingState: 'Loading the workbook and translation history…',
         stateErrorTitle: 'Could not read the vocabulary workbook',
         retry: 'Retry',
@@ -191,6 +249,14 @@ window.__ModuleLoader__.load({
         'error.WORKBOOK_WRITE_FAILED': 'The workbook could not be saved. Close Excel if it is holding the file, check that the folder is writable, and try again.',
         'error.WORKBOOK_CHANGED': 'The workbook was just changed by another program, so nothing was written. Please send the translation again.',
         'error.WORKBOOK_OPEN_FAILED': 'Could not open Excel. Make sure an application that can open .xlsx files is installed.',
+        'error.INVALID_WORKBOOK_NAME': 'Enter a valid .xlsx file name without path separators or special characters.',
+        'error.INVALID_SAVE_LOCATION': 'The save folder does not exist or is unavailable. Choose another folder.',
+        'error.CONFIG_UNAVAILABLE': 'This DSH environment cannot save the workbook location. Check the plugin configuration.',
+        'error.WORKBOOK_DESTINATION_EXISTS': 'A file with this name already exists there. Confirm how you want to use it.',
+        'error.WORKBOOK_DESTINATION_INVALID': 'A file with this name already exists there, but it is not a usable translation workbook. Choose another name or location.',
+        'error.WORKBOOK_DESTINATION_MISSING': 'The workbook at that location no longer exists. Choose the save location again.',
+        'error.WORKBOOK_COPY_FAILED': 'Could not copy the workbook to that location. Check that the folder is writable and has enough free space.',
+        'error.LOCATION_SAVE_FAILED': 'Could not save the new workbook location. Check the DSH plugin configuration and try again.',
         'error.MODEL_UNAVAILABLE': 'The selected model is unavailable. Choose another model.',
         'error.MODEL_TIMEOUT': 'The translation timed out. Please try again.',
         'error.MODEL_FAILED': 'The translation model request failed. Please try again.',
@@ -326,6 +392,17 @@ window.__ModuleLoader__.load({
       ], 'ta-open-workbook-mark', 1.8)
     }
 
+    function FolderIcon({ size = 14 }) {
+      return iconBase(size, [
+        h('path', { key: 'a', d: 'M3.5 7.2V5.8a1.8 1.8 0 0 1 1.8-1.8h4l2 2.2h7.4a1.8 1.8 0 0 1 1.8 1.8v8.2a1.8 1.8 0 0 1-1.8 1.8H5.3a1.8 1.8 0 0 1-1.8-1.8V7.2Z' }),
+        h('path', { key: 'b', d: 'M3.5 9.5h17' }),
+      ], undefined, 1.7)
+    }
+
+    function CloseIcon({ size = 14 }) {
+      return iconBase(size, [h('path', { key: 'a', d: 'm6 6 12 12M18 6 6 18' })], undefined, 1.9)
+    }
+
     function ProofreadIcon({ size = 14 }) {
       return iconBase(size, [
         h('path', { key: 'a', d: 'M12 3.2 19 6v5.2c0 4.4-2.8 7.5-7 9.6-4.2-2.1-7-5.2-7-9.6V6l7-2.8Z' }),
@@ -408,6 +485,11 @@ window.__ModuleLoader__.load({
 .ta-title-line h1 { margin:0; font-size:22px; line-height:30px; font-weight:600; letter-spacing:-0.01em; }
 .ta-direction-pill { display:inline-flex; align-items:center; height:23px; padding:0 9px; border-radius:999px; color:var(--dsw-alias-brand-primary); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent); font-size:11px; line-height:18px; font-weight:600; letter-spacing:0.03em; white-space:nowrap; }
 .ta-subtitle { margin:2px 0 0; color:var(--dsw-alias-label-secondary); font-size:13px; line-height:20px; }
+.ta-header-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; min-width:0; max-width:100%; }
+.ta-root button.ta-location-trigger { flex:none; display:inline-flex; align-items:center; justify-content:center; gap:6px; height:34px; padding:0 11px; border:1px solid var(--dsw-alias-border-l2); border-radius:11px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-secondary); font-size:12px !important; line-height:18px; font-weight:600; white-space:nowrap; cursor:pointer; transition:border-color .15s,color .15s,background .15s; }
+.ta-root button.ta-location-trigger:hover:not(:disabled) { border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 42%,var(--dsw-alias-border-l2)); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 4%,var(--dsw-alias-bg-layer-1)); color:var(--dsw-alias-label-primary); }
+.ta-root button.ta-location-trigger:disabled { opacity:.5; cursor:default; }
+.ta-location-trigger svg { flex:none; color:var(--dsw-alias-brand-primary); }
 .ta-workbook { display:flex; align-items:center; gap:10px; min-width:0; max-width:100%; padding:7px 7px 7px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:14px; background:var(--dsw-alias-bg-layer-1); }
 .ta-workbook-open { flex:0 1 auto; display:flex; align-items:center; gap:10px; min-width:0; margin:0; padding:0; border:0; border-radius:10px; background:transparent; color:inherit; text-align:left; cursor:pointer; }
 .ta-workbook-open:disabled { cursor:default; }
@@ -429,6 +511,43 @@ window.__ModuleLoader__.load({
 .ta-backfill-button { flex:none; display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 9px; border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 24%,var(--dsw-alias-border-l1)); border-radius:9px; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 7%,transparent); color:var(--dsw-alias-brand-primary); font-size:11.5px !important; line-height:18px; font-weight:600; white-space:nowrap; cursor:pointer; }
 .ta-backfill-button:hover:not(:disabled) { background:color-mix(in srgb,var(--dsw-alias-brand-primary) 13%,transparent); }
 .ta-backfill-button:disabled { opacity:.65; cursor:default; }
+.ta-modal-backdrop { position:fixed; inset:0; z-index:10000; display:flex; align-items:center; justify-content:center; padding:20px; background:color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent); backdrop-filter:blur(2px); }
+.ta-location-dialog { width:min(600px,100%); max-height:calc(100vh - 40px); overflow-y:auto; padding:20px 20px 17px; border:1px solid var(--dsw-alias-border-l2); border-radius:18px; background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); box-shadow:0 24px 64px color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent); outline:0; animation:ta-enter .16s ease-out both; }
+.ta-location-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.ta-location-heading { display:flex; align-items:flex-start; gap:10px; min-width:0; }
+.ta-location-head-icon { flex:none; width:32px; height:32px; display:flex; align-items:center; justify-content:center; border-radius:10px; color:var(--dsw-alias-brand-primary); background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent); }
+.ta-location-heading h2 { margin:0; font-size:17px; line-height:24px; font-weight:600; letter-spacing:-0.01em; }
+.ta-location-heading p { margin:3px 0 0; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:19px; }
+.ta-root button.ta-icon-button { flex:none; width:30px; height:30px; display:inline-flex; align-items:center; justify-content:center; padding:0; border:0; border-radius:9px; background:transparent; color:var(--dsw-alias-label-secondary); cursor:pointer; }
+.ta-root button.ta-icon-button:hover:not(:disabled) { background:var(--dsw-alias-bg-layer-2); color:var(--dsw-alias-label-primary); }
+.ta-root button.ta-icon-button:disabled { opacity:.45; cursor:default; }
+.ta-location-current { display:flex; flex-direction:column; gap:3px; margin-top:15px; padding:9px 11px; border:1px solid var(--dsw-alias-border-l1); border-radius:10px; background:var(--dsw-alias-bg-base); }
+.ta-location-current-label { color:var(--dsw-alias-label-secondary); font-size:11px; line-height:17px; font-weight:600; }
+.ta-location-current-path { display:block; color:var(--dsw-alias-label-primary); font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; font-size:11.5px; line-height:18px; white-space:normal; overflow-wrap:anywhere; word-break:break-word; }
+.ta-location-field { display:flex; flex-direction:column; gap:5px; margin-top:14px; }
+.ta-location-label { color:var(--dsw-alias-label-primary); font-size:12px; line-height:18px; font-weight:600; }
+.ta-location-folder-row { display:flex; align-items:center; gap:8px; min-width:0; }
+.ta-location-folder-row .ta-location-input { flex:1 1 220px; }
+.ta-location-input { display:block; width:100%; min-width:0; height:36px; padding:0 11px; border:1px solid var(--dsw-alias-border-l2); border-radius:10px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-family:inherit; font-size:13px !important; line-height:20px; outline:0; transition:border-color .15s,box-shadow .15s; }
+.ta-location-input:focus { border-color:var(--dsw-alias-brand-primary); box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,transparent); }
+.ta-location-input:disabled { opacity:.65; }
+.ta-location-input::placeholder { color:var(--dsw-alias-label-secondary); opacity:.82; }
+.ta-location-hint { color:var(--dsw-alias-label-secondary); font-size:11px; line-height:17px; }
+.ta-root button.ta-location-secondary, .ta-root button.ta-location-primary { flex:none; display:inline-flex; align-items:center; justify-content:center; gap:6px; height:34px; padding:0 12px; border-radius:10px; font-size:12px !important; line-height:18px; font-weight:600; white-space:nowrap; cursor:pointer; transition:border-color .15s,background .15s,filter .15s; }
+.ta-root button.ta-location-secondary { border:1px solid var(--dsw-alias-border-l2); background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); }
+.ta-root button.ta-location-secondary:hover:not(:disabled) { border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 42%,var(--dsw-alias-border-l2)); background:var(--dsw-alias-bg-layer-2); }
+.ta-root button.ta-location-primary { border:1px solid transparent; background:var(--dsw-alias-brand-primary); color:var(--dsw-alias-bg-base); }
+.ta-root button.ta-location-primary:hover:not(:disabled) { filter:brightness(1.06); }
+.ta-root button.ta-location-secondary:disabled, .ta-root button.ta-location-primary:disabled { opacity:.48; cursor:default; }
+.ta-location-error { display:flex; align-items:flex-start; gap:7px; margin-top:13px; padding:9px 11px; border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 32%,var(--dsw-alias-border-l1)); border-radius:10px; background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 6%,var(--dsw-alias-bg-base)); color:var(--dsw-alias-label-primary); font-size:12px; line-height:19px; }
+.ta-location-error > svg { flex:none; margin-top:2px; color:var(--dsw-alias-state-error-primary); }
+.ta-location-error > span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.ta-location-note { display:flex; align-items:flex-start; gap:7px; margin:14px 0 0; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:19px; }
+.ta-location-note > svg { flex:none; margin-top:2px; color:var(--dsw-alias-brand-primary); }
+.ta-location-note > span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.ta-location-conflict { display:flex; align-items:flex-start; gap:8px; margin-top:14px; padding:11px 12px; border:1px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary) 42%,var(--dsw-alias-border-l1)); border-radius:11px; background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 7%,var(--dsw-alias-bg-base)); color:var(--dsw-alias-label-primary); font-size:12px; line-height:20px; }
+.ta-location-conflict-icon { flex:none; display:inline-flex; margin-top:1px; color:var(--dsw-alias-state-warn-primary); }
+.ta-location-foot { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:17px; padding-top:14px; border-top:1px solid var(--dsw-alias-border-l1); }
 .ta-spin { animation:ta-spin .9s linear infinite; }
 @keyframes ta-spin { to { transform:rotate(360deg); } }
 .ta-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
@@ -437,6 +556,8 @@ window.__ModuleLoader__.load({
 .ta-banner-icon { flex:none; display:inline-flex; color:var(--dsw-alias-state-error-primary); }
 .ta-banner-copy { flex:1 1 220px; overflow-wrap:anywhere; }
 .ta-banner button { flex:none; height:26px; padding:0 9px; border:1px solid var(--dsw-alias-border-l2); border-radius:7px; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-size:12px; cursor:pointer; }
+.ta-banner.is-success { border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 34%,var(--dsw-alias-border-l1)); background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 6%,var(--dsw-alias-bg-layer-1)); }
+.ta-banner.is-success .ta-banner-icon { color:var(--dsw-alias-state-success-primary); }
 .ta-messages { display:flex; flex-direction:column; gap:30px; }
 .ta-exchange { display:flex; flex-direction:column; gap:13px; min-width:0; animation:ta-enter .22s ease-out both; }
 @keyframes ta-enter { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
@@ -608,8 +729,14 @@ window.__ModuleLoader__.load({
   .ta-brand-icon { width:40px; height:40px; border-radius:12px; }
   .ta-title-line h1 { font-size:20px; }
   .ta-subtitle { font-size:12px; line-height:18px; }
-  .ta-workbook { width:100%; }
+  .ta-header-actions { width:100%; justify-content:flex-start; }
+  .ta-workbook { flex:1 1 250px; width:auto; }
   .ta-workbook-name { max-width:220px; }
+  .ta-modal-backdrop { padding:12px; }
+  .ta-location-dialog { max-height:calc(100vh - 24px); padding:17px 15px 14px; border-radius:16px; }
+  .ta-location-folder-row { flex-wrap:wrap; }
+  .ta-location-folder-row .ta-location-input { flex-basis:100%; }
+  .ta-location-foot button.ta-location-secondary, .ta-location-foot button.ta-location-primary { flex:1 1 auto; }
   .ta-body-inner { padding:20px 14px 24px; }
   .ta-key-hint { display:none; }
   .ta-model-picker { width:165px; }
@@ -689,6 +816,29 @@ window.__ModuleLoader__.load({
         throw makeRemoteError(info, response.status)
       }
       return payload
+    }
+
+    function snapshotFromState(payload) {
+      return {
+        workbookName: payload.workbook.name,
+        workbookPath: typeof payload.workbook.path === 'string' ? payload.workbook.path : '',
+        canRelocate: payload.workbook.canRelocate === true,
+        stats: payload.workbook.stats,
+        missingPhonetics: payload.workbook.missingPhonetics,
+        updatedAt: payload.workbook.updatedAt,
+        maxChars: payload.limits.maxTextChars,
+        models: payload.models,
+        history: payload.history,
+      }
+    }
+
+    function directoryOfFile(filePath) {
+      const value = typeof filePath === 'string' ? filePath : ''
+      const cut = Math.max(value.lastIndexOf('/'), value.lastIndexOf('\\'))
+      if (cut < 0) return ''
+      if (cut === 0) return value[0]
+      if (cut === 2 && value[1] === ':') return value.slice(0, 3)
+      return value.slice(0, cut)
     }
 
     async function consumeNdjson(response, onEvent) {
@@ -1057,6 +1207,121 @@ window.__ModuleLoader__.load({
         }, h(RefreshIcon, { size: 16, spinning: refreshing })))
     }
 
+    function SaveLocationDialog({
+      t, snapshot, folder, fileName, conflict, picking, saving, error,
+      onFolderChange, onFileNameChange, onPickFolder, onCancel, onSubmit, onEditAgain,
+    }) {
+      const dialogRef = useRef(null)
+      const folderInputRef = useRef(null)
+      const locked = saving || picking
+
+      useEffect(() => {
+        const previous = document.activeElement
+        const input = folderInputRef.current
+        if (input) {
+          input.focus()
+          try { input.select() } catch { /* selection is an optional nicety */ }
+        }
+        return () => {
+          if (previous && previous.isConnected && typeof previous.focus === 'function') {
+            try { previous.focus() } catch { /* the opener may have unmounted */ }
+          }
+        }
+      }, [])
+
+      const onKeyDown = (event) => {
+        if (event.key === 'Escape' && !locked) {
+          event.preventDefault()
+          event.stopPropagation()
+          onCancel()
+          return
+        }
+        if (event.key !== 'Tab' || !dialogRef.current) return
+        const focusable = Array.from(dialogRef.current.querySelectorAll('button:not([disabled]), input:not([disabled])'))
+          .filter(element => element.tabIndex !== -1)
+        if (!focusable.length) return
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first.focus()
+        }
+      }
+
+      const currentPath = snapshot.workbookPath || snapshot.workbookName
+      return h('div', {
+        className: 'ta-modal-backdrop',
+        onMouseDown: (event) => { if (event.target === event.currentTarget && !locked) onCancel() },
+      },
+        h('div', {
+          ref: dialogRef, className: 'ta-location-dialog', role: 'dialog', 'aria-modal': true,
+          'aria-labelledby': 'ta-location-title', 'aria-describedby': 'ta-location-description',
+          'aria-busy': saving || undefined, onKeyDown, tabIndex: -1,
+        },
+          h('div', { className: 'ta-location-head' },
+            h('div', { className: 'ta-location-heading' },
+              h('span', { className: 'ta-location-head-icon', 'aria-hidden': true }, h(FolderIcon, { size: 18 })),
+              h('div', null,
+                h('h2', { id: 'ta-location-title' }, t('locationDialogTitle')),
+                h('p', { id: 'ta-location-description' }, t('locationDialogSubtitle')))),
+            h('button', {
+              type: 'button', className: 'ta-icon-button', onClick: onCancel, disabled: locked,
+              title: t('locationClose'), 'aria-label': t('locationClose'),
+            }, h(CloseIcon, { size: 15 }))),
+          h('div', { className: 'ta-location-current' },
+            h('span', { className: 'ta-location-current-label' }, t('locationCurrentFile')),
+            h('code', { className: 'ta-location-current-path', title: currentPath }, currentPath)),
+          h('div', { className: 'ta-location-field' },
+            h('label', { className: 'ta-location-label', htmlFor: 'ta-location-folder' }, t('locationFolderLabel')),
+            h('div', { className: 'ta-location-folder-row' },
+              h('input', {
+                ref: folderInputRef, id: 'ta-location-folder', className: 'ta-location-input', type: 'text',
+                value: folder, placeholder: t('locationFolderPlaceholder'), spellCheck: false, autoComplete: 'off',
+                disabled: locked, onChange: event => onFolderChange(event.target.value),
+              }),
+              h('button', {
+                type: 'button', className: 'ta-location-secondary ta-location-pick', onClick: onPickFolder, disabled: locked,
+              }, picking ? h(Spinner, { size: 13 }) : h(FolderIcon, { size: 14 }),
+                h('span', null, picking ? t('locationChoosingFolder') : t('locationChooseFolder'))))),
+          h('div', { className: 'ta-location-field' },
+            h('label', { className: 'ta-location-label', htmlFor: 'ta-location-filename' }, t('locationFileNameLabel')),
+            h('input', {
+              id: 'ta-location-filename', className: 'ta-location-input', type: 'text', value: fileName,
+              placeholder: t('workbookFallback') + '.xlsx', spellCheck: false, autoComplete: 'off',
+              disabled: locked, 'aria-describedby': 'ta-location-filename-hint',
+              onChange: event => onFileNameChange(event.target.value),
+            }),
+            h('span', { id: 'ta-location-filename-hint', className: 'ta-location-hint' }, t('locationFileNameHint'))),
+          error ? h('div', { className: 'ta-location-error', role: 'alert' },
+            h(AlertIcon, { size: 15 }), h('span', null, localizedError(error, t))) : null,
+          conflict ? h('div', { className: 'ta-location-conflict', role: 'status' },
+            h('span', { className: 'ta-location-conflict-icon' }, h(AlertIcon, { size: 17 })),
+            h('span', null, t('locationConflictNote')))
+            : h('p', { className: 'ta-location-note' }, h(InfoIcon, { size: 14 }), h('span', null, t('locationCopyNote'))),
+          h('div', { className: 'ta-location-foot' },
+            conflict
+              ? h(React.Fragment, null,
+                h('button', {
+                  type: 'button', className: 'ta-location-secondary', onClick: onEditAgain, disabled: saving,
+                }, t('locationEditAgain')),
+                h('button', {
+                  type: 'button', className: 'ta-location-primary', onClick: () => onSubmit(true), disabled: saving || picking,
+                }, saving ? h(Spinner, { size: 13 }) : h(CheckIcon, { size: 13, circle: true }),
+                  h('span', null, saving ? t('locationSaving') : t('locationUseExisting'))))
+              : h(React.Fragment, null,
+                h('button', {
+                  type: 'button', className: 'ta-location-secondary', onClick: onCancel, disabled: locked,
+                }, t('locationCancel')),
+                h('button', {
+                  type: 'button', className: 'ta-location-primary', onClick: () => onSubmit(false),
+                  disabled: locked || !folder.trim() || !fileName.trim(),
+                }, saving ? h(Spinner, { size: 13 }) : h(FolderIcon, { size: 14 }),
+                  h('span', null, saving ? t('locationSaving') : t('locationSave')))))))
+    }
+
     function EmptyState({ t, onUseExample, inputRef }) {
       const useExample = (text) => {
         onUseExample(text)
@@ -1087,7 +1352,7 @@ window.__ModuleLoader__.load({
         h('p', { className: 'ta-rule-note' }, h(InfoIcon, { size: 14 }), h('span', null, t('rulesNote'))))
     }
 
-    function makePage(t, getLang) {
+    function makePage(t, getLang, services = {}) {
       return function TranslatePage() {
         const lang = getLang()
         const initialProofreadRef = useRef(readStoredSetting(PROOFREAD_STORAGE_KEY) === '1')
@@ -1104,12 +1369,21 @@ window.__ModuleLoader__.load({
         const [modelKey, setModelKey] = useState('')
         const [openingWorkbook, setOpeningWorkbook] = useState(false)
         const [openWorkbookError, setOpenWorkbookError] = useState(null)
+        const [locationOpen, setLocationOpen] = useState(false)
+        const [locationFolder, setLocationFolder] = useState('')
+        const [locationFileName, setLocationFileName] = useState('')
+        const [locationConflict, setLocationConflict] = useState(false)
+        const [locationPicking, setLocationPicking] = useState(false)
+        const [locationSaving, setLocationSaving] = useState(false)
+        const [locationError, setLocationError] = useState(null)
+        const [locationNotice, setLocationNotice] = useState(null)
         const textareaRef = useRef(null)
         const scrollerRef = useRef(null)
         const pendingRef = useRef(false)
         const retryingRef = useRef(false)
         const backfillRef = useRef(false)
         const openingWorkbookRef = useRef(false)
+        const locationSavingRef = useRef(false)
         const proofreadRef = useRef(initialProofreadRef.current)
         const modelKeyRef = useRef('')
         const modelRouteRef = useRef(null)
@@ -1125,15 +1399,7 @@ window.__ModuleLoader__.load({
             try {
               const payload = await requestJson(API + '/state')
               if (cancelled || !aliveRef.current) return
-              setSnapshot({
-                workbookName: payload.workbook.name,
-                stats: payload.workbook.stats,
-                missingPhonetics: payload.workbook.missingPhonetics,
-                updatedAt: payload.workbook.updatedAt,
-                maxChars: payload.limits.maxTextChars,
-                models: payload.models,
-                history: payload.history,
-              })
+              setSnapshot(snapshotFromState(payload))
               setLoadError(null)
             } catch (error) {
               if (!cancelled && aliveRef.current) setLoadError(error)
@@ -1141,7 +1407,7 @@ window.__ModuleLoader__.load({
               if (!cancelled && aliveRef.current) setLoading(false)
             }
           })()
-          return () => { cancelled = true; aliveRef.current = false; pendingRef.current = false; retryingRef.current = false; backfillRef.current = false; openingWorkbookRef.current = false }
+          return () => { cancelled = true; aliveRef.current = false; pendingRef.current = false; retryingRef.current = false; backfillRef.current = false; openingWorkbookRef.current = false; locationSavingRef.current = false }
         }, [])
 
         const refresh = useCallback(async (isInitialRetry) => {
@@ -1151,15 +1417,7 @@ window.__ModuleLoader__.load({
           setLoadError(null)
           try {
             const payload = await requestJson(API + '/state')
-            setSnapshot({
-              workbookName: payload.workbook.name,
-              stats: payload.workbook.stats,
-              missingPhonetics: payload.workbook.missingPhonetics,
-              updatedAt: payload.workbook.updatedAt,
-              maxChars: payload.limits.maxTextChars,
-              models: payload.models,
-              history: payload.history,
-            })
+            setSnapshot(snapshotFromState(payload))
             setLoadError(null)
             setOpenWorkbookError(null)
           } catch (error) {
@@ -1362,6 +1620,135 @@ window.__ModuleLoader__.load({
           }
         }, [])
 
+        const openLocationDialog = useCallback(() => {
+          const current = snapshotRef.current
+          if (!current || !current.canRelocate) return
+          setLocationFolder(directoryOfFile(current.workbookPath))
+          setLocationFileName(current.workbookName || '英语词汇表.xlsx')
+          setLocationConflict(false)
+          setLocationPicking(false)
+          setLocationError(null)
+          setLocationNotice(null)
+          setLocationOpen(true)
+        }, [])
+
+        const closeLocationDialog = useCallback(() => {
+          if (locationSavingRef.current) return
+          setLocationOpen(false)
+          setLocationConflict(false)
+          setLocationError(null)
+          setLocationPicking(false)
+        }, [])
+
+        const changeLocationFolder = (value) => {
+          setLocationFolder(value)
+          if (locationConflict) setLocationConflict(false)
+          if (locationError) setLocationError(null)
+        }
+
+        const changeLocationFileName = (value) => {
+          setLocationFileName(value)
+          if (locationConflict) setLocationConflict(false)
+          if (locationError) setLocationError(null)
+        }
+
+        const pickLocationFolder = async () => {
+          if (locationPicking || locationSavingRef.current) return
+          setLocationPicking(true)
+          setLocationError(null)
+          try {
+            if (!services || typeof services.pickDirectory !== 'function') throw new Error('Directory picker unavailable')
+            const picked = await services.pickDirectory()
+            if (!aliveRef.current) return
+            if (typeof picked === 'string' && picked.trim()) {
+              setLocationFolder(picked)
+              setLocationConflict(false)
+            }
+          } catch {
+            if (aliveRef.current) setLocationError(new Error(t('locationPickFailed')))
+          } finally {
+            if (aliveRef.current) setLocationPicking(false)
+          }
+        }
+
+        const submitLocation = async (useExisting) => {
+          if (locationSavingRef.current) return
+          const current = snapshotRef.current
+          if (!current || !current.canRelocate) return
+          const directory = locationFolder.trim()
+          const fileName = locationFileName.trim()
+          if (!directory) {
+            setLocationConflict(false)
+            setLocationError({ code: 'INVALID_SAVE_LOCATION', message: '' })
+            return
+          }
+          if (!fileName) {
+            setLocationConflict(false)
+            setLocationError({ code: 'INVALID_WORKBOOK_NAME', message: '' })
+            return
+          }
+          locationSavingRef.current = true
+          if (aliveRef.current) setLocationSaving(true)
+          setLocationError(null)
+          const previousPath = current.workbookPath || ''
+          const succeeded = (payload) => {
+            const mode = payload && typeof payload.mode === 'string' ? payload.mode : (useExisting ? 'usedExisting' : 'copied')
+            const next = payload && payload.workbook ? payload.workbook : {}
+            const nextPath = typeof next.path === 'string' && next.path ? next.path : previousPath
+            const nextName = typeof next.name === 'string' && next.name ? next.name : current.workbookName
+            setSnapshot(previous => previous ? {
+              ...previous, workbookName: nextName, workbookPath: nextPath, canRelocate: true,
+            } : previous)
+            setLocationOpen(false)
+            setLocationConflict(false)
+            setLocationPicking(false)
+            setOpenWorkbookError(null)
+            setLocationNotice({ mode, path: nextPath })
+          }
+          try {
+            const payload = await requestJson(API + '/workbook-location', {
+              method: 'POST',
+              body: JSON.stringify({ directory, fileName, useExisting: Boolean(useExisting) }),
+            })
+            if (!aliveRef.current) return
+            succeeded(payload)
+            // A saved location restarts the Host plugin. Read its fresh state
+            // so statistics and the open-in-Excel target match the new file.
+            await refresh(false)
+          } catch (error) {
+            if (!aliveRef.current) return
+            // The config write may have succeeded even if the old Host half
+            // was unloaded before its response arrived. In that case /state
+            // already points at another workbook, so report the actual result.
+            if (error && (error.code === 'NETWORK_ERROR' || error.code === 'INVALID_STREAM')) {
+              try {
+                const latest = await requestJson(API + '/state')
+                if (!aliveRef.current) return
+                if (latest.workbook && latest.workbook.path && latest.workbook.path !== previousPath) {
+                  setSnapshot(snapshotFromState(latest))
+                  setLocationOpen(false)
+                  setLocationConflict(false)
+                  setLocationPicking(false)
+                  setOpenWorkbookError(null)
+                  setLocationNotice({ mode: useExisting ? 'usedExisting' : 'copied', path: latest.workbook.path })
+                  return
+                }
+              } catch { /* keep the original error below */ }
+            }
+            if (!aliveRef.current) return
+            if (error && error.code === 'WORKBOOK_DESTINATION_EXISTS') {
+              setLocationConflict(true)
+              setLocationError(null)
+            } else {
+              setLocationConflict(false)
+              setLocationError(error)
+            }
+          } finally {
+            locationSavingRef.current = false
+            if (aliveRef.current) setLocationSaving(false)
+          }
+        }
+
         const onToggleProofread = () => {
           setProofreadOn(previous => {
             const next = !previous
@@ -1413,12 +1800,27 @@ window.__ModuleLoader__.load({
                     h('h1', { id: 'ta-page-title' }, t('pageTitle')),
                     h('span', { className: 'ta-direction-pill' }, t('directionPill'))),
                   h('p', { className: 'ta-subtitle' }, t('subtitle')))),
-              h(WorkbookStatus, {
-                snapshot, loading, error: loadError, refreshing, busy, backfill, opening: openingWorkbook, t, lang,
-                onRefresh: () => { refresh(false) }, onBackfill: backfillMissing, onOpen: openWorkbook,
-              }))),
+              h('div', { className: 'ta-header-actions' },
+                h(WorkbookStatus, {
+                  snapshot, loading, error: loadError, refreshing, busy, backfill, opening: openingWorkbook, t, lang,
+                  onRefresh: () => { refresh(false) }, onBackfill: backfillMissing, onOpen: openWorkbook,
+                }),
+                snapshot && snapshot.canRelocate ? h('button', {
+                  type: 'button', className: 'ta-location-trigger', onClick: openLocationDialog,
+                  disabled: Boolean(busy) || locationSaving,
+                  'aria-haspopup': 'dialog', 'aria-expanded': locationOpen,
+                  'aria-label': t('chooseLocation') + ' — ' + (snapshot.workbookPath || snapshot.workbookName),
+                  title: t('locationSavedTo') + ' ' + (snapshot.workbookPath || snapshot.workbookName),
+                }, h(FolderIcon, { size: 14 }), h('span', null, t('chooseLocation'))) : null))),
           h('div', { className: 'ta-body', ref: scrollerRef, 'aria-busy': loading || busy },
             h('div', { className: 'ta-body-inner' },
+              locationNotice ? h('div', { className: 'ta-banner is-success', role: 'status' },
+                h('span', { className: 'ta-banner-icon' }, h(CheckIcon, { size: 15, circle: true })),
+                h('span', { className: 'ta-banner-copy' },
+                  (locationNotice.mode === 'copied' ? t('locationSavedNew')
+                    : locationNotice.mode === 'usedExisting' ? t('locationUsedExisting') : t('locationUnchanged'))
+                  + (locationNotice.path ? ' ' + locationNotice.path : '')),
+                h('button', { type: 'button', onClick: () => setLocationNotice(null) }, t('locationDismiss'))) : null,
               openWorkbookError ? h('div', { className: 'ta-banner', role: 'alert' },
                 h('span', { className: 'ta-banner-icon' }, h(AlertIcon, { size: 15 })),
                 h('span', { className: 'ta-banner-copy' }, t('openWorkbookFailed') + ': ' + localizedError(openWorkbookError, t))) : null,
@@ -1491,7 +1893,14 @@ window.__ModuleLoader__.load({
                     },
                       streaming ? h(Spinner, { size: 15 }) : h(ArrowUpIcon, { size: 15 }),
                       h('span', null, streaming ? t('sending') : t('send')))))),
-              h('div', { className: 'ta-footnote' }, t('footerNote')))))
+              h('div', { className: 'ta-footnote' }, t('footerNote')))),
+          locationOpen && snapshot ? h(SaveLocationDialog, {
+            t, snapshot, folder: locationFolder, fileName: locationFileName,
+            conflict: locationConflict, picking: locationPicking, saving: locationSaving, error: locationError,
+            onFolderChange: changeLocationFolder, onFileNameChange: changeLocationFileName,
+            onPickFolder: pickLocationFolder, onCancel: closeLocationDialog,
+            onSubmit: submitLocation, onEditAgain: () => { setLocationConflict(false); setLocationError(null) },
+          }) : null)
       }
     }
 
@@ -1505,7 +1914,14 @@ window.__ModuleLoader__.load({
         }, 'translate-excel: UI dictionaries')
         const translate = ctx.locale.bind(NS)
         const getLang = () => ctx.locale.getLocale().active.toLowerCase().startsWith('zh') ? 'zh' : 'en'
-        const Page = makePage((key) => translate(key), getLang)
+        const services = {
+          pickDirectory: () => {
+            const ui = typeof ctx.get === 'function' ? ctx.get('uiWorkspace') : ctx.uiWorkspace
+            if (!ui || typeof ui.pickDirectory !== 'function') throw new Error('Directory picker unavailable')
+            return ui.pickDirectory()
+          },
+        }
+        const Page = makePage((key) => translate(key), getLang, services)
         function PageWithLocale() {
           const [, force] = React.useReducer(value => value + 1, 0)
           useEffect(() => ctx.locale.subscribe(() => force()), [])

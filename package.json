@@ -1,8 +1,8 @@
 {
   "name": "@local/dsh-translate-excel",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
-  "description": "Chinese–English translation with AI proofreading and Excel vocabulary recording, available from the left sidebar and the right-sidebar guide.",
+  "description": "Chinese–English translation with AI proofreading, Excel vocabulary recording, workbook opening, and a selectable save location.",
   "license": "MIT",
   "author": "1289641966-stack",
   "homepage": "https://github.com/1289641966-stack/dsh-translate-excel#readme",

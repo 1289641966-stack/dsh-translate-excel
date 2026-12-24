@@ -42,7 +42,10 @@ function boundedInteger(value, fallback, min, max) {
 
 function resolveSettings(config) {
   const input = config && typeof config === 'object' ? config : {}
-  const defaultStateRoot = path.join(process.env.DSH_HOME?.trim() || path.join(os.homedir(), '.dsh'), 'translate-excel')
+  const defaultHome = path.join(os.homedir(), '.dsh')
+  const configuredHome = process.env.DSH_HOME?.trim()
+  const usesDefaultHome = !configuredHome || path.resolve(configuredHome) === path.resolve(defaultHome)
+  const defaultStateRoot = path.join(configuredHome || defaultHome, 'translate-excel')
   const configuredWorkbook = typeof input.workbook === 'string' && input.workbook.trim() ? input.workbook.trim() : null
   const legacyWorkbook = path.resolve(PLUGIN_DIR, '../英语词汇表.xlsx')
   const freshWorkbook = path.join(defaultStateRoot, '英语词汇表.xlsx')
@@ -52,7 +55,8 @@ function resolveSettings(config) {
   // workbook under DSH_HOME that is seeded from the bundled empty template.
   const workbookPath = configuredWorkbook
     ? path.resolve(PLUGIN_DIR, configuredWorkbook)
-    : existsSync(freshWorkbook) ? freshWorkbook : existsSync(legacyWorkbook) ? legacyWorkbook : freshWorkbook
+    : existsSync(freshWorkbook) ? freshWorkbook
+      : usesDefaultHome && existsSync(legacyWorkbook) ? legacyWorkbook : freshWorkbook
   const historyFile = typeof input.historyFile === 'string' && input.historyFile.trim()
     ? path.resolve(PLUGIN_DIR, input.historyFile.trim())
     : path.join(defaultStateRoot, 'history.json')
@@ -234,6 +238,55 @@ export function openFileWithDefaultApp(target, options = {}) {
 }
 
 /**
+ * Validate a workbook filename entered in the page. A missing .xlsx suffix is
+ * added; separators and Windows-reserved names are rejected so the file always
+ * stays directly inside the chosen folder.
+ */
+export function normalizeWorkbookFilename(value) {
+  if (typeof value !== 'string') throw new PluginError('INVALID_WORKBOOK_NAME', '请输入有效的 .xlsx 文件名。', 400)
+  let name = value.trim()
+  if (!name || name.length > 180 || /[\u0000-\u001f<>:"/\\|?*]/.test(name) || /[. ]$/.test(name)) {
+    throw new PluginError('INVALID_WORKBOOK_NAME', '请输入有效的 .xlsx 文件名，不要包含路径分隔符或特殊字符。', 400)
+  }
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name)) {
+    throw new PluginError('INVALID_WORKBOOK_NAME', '这个文件名是系统保留名称，请换一个名称。', 400)
+  }
+  if (!name.toLowerCase().endsWith('.xlsx')) {
+    if (path.extname(name)) throw new PluginError('INVALID_WORKBOOK_NAME', '词汇表必须保存为 .xlsx 文件。', 400)
+    name += '.xlsx'
+  }
+  const stem = name.slice(0, -5)
+  if (!stem || /^\.+$/.test(stem)) throw new PluginError('INVALID_WORKBOOK_NAME', '请输入有效的 .xlsx 文件名。', 400)
+  return name
+}
+
+function sameLocalPath(first, second) {
+  const a = path.resolve(first)
+  const b = path.resolve(second)
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+}
+
+/** Create a brand-new sibling file and verify the copy before any config change. */
+async function writeVerifiedNewFile(target, data) {
+  let handle
+  let created = false
+  try {
+    handle = await open(target, 'wx')
+    created = true
+    await handle.writeFile(data)
+    await handle.sync()
+    await handle.close()
+    handle = undefined
+    const written = await readFile(target)
+    if (sha256Hex(written) !== sha256Hex(data)) throw new Error('workbook copy verification failed')
+  } catch (error) {
+    if (handle) await handle.close().catch(() => {})
+    if (created) await unlink(target).catch(cleanupError => logWarning('Could not remove an incomplete workbook copy:', cleanupError?.message || cleanupError))
+    throw error
+  }
+}
+
+/**
  * Mount the Host half.
  * @param {object} ctx - Cordis Host context with webServer, llm and agentDefaultModel.
  * @param {object} [config] - Workbook, history and request settings from the bundle row.
@@ -247,6 +300,14 @@ export function apply(ctx, config = {}, runtime = {}) {
   const exclusive = createExclusiveQueue(() => disposed)
   const activeRequests = new Set()
   let lastModelCatalog = null
+
+  function getConfigTarget() {
+    const entry = ctx.fiber?.entry
+    if (!entry) return null
+    let editor
+    try { editor = ctx.get?.('configEditor') } catch { /* optional service unavailable */ }
+    return editor && typeof editor.edit === 'function' ? { entry, editor } : null
+  }
 
   /** Materialize the bundled empty vocabulary workbook for a fresh install. */
   async function ensureWorkbookAvailable() {
@@ -386,7 +447,12 @@ export function apply(ctx, config = {}, runtime = {}) {
   }
 
   function workbookPayload(stats) {
-    return { name: path.basename(settings.workbookPath), stats }
+    return {
+      name: path.basename(settings.workbookPath),
+      path: settings.workbookPath,
+      canRelocate: Boolean(getConfigTarget()),
+      stats,
+    }
   }
 
   async function getState() {
@@ -922,6 +988,88 @@ export function apply(ctx, config = {}, runtime = {}) {
     return { ok: true, name: path.basename(settings.workbookPath) }
   }
 
+  async function saveWorkbookLocation(body) {
+    return exclusive(async () => {
+      throwIfCancelled()
+      const directoryInput = typeof body.directory === 'string' ? body.directory.trim() : ''
+      if (!directoryInput || directoryInput.length > 32_000 || directoryInput.includes('\u0000') || !path.isAbsolute(directoryInput)) {
+        throw new PluginError('INVALID_SAVE_LOCATION', '请选择一个有效的保存文件夹。', 400)
+      }
+      const fileName = normalizeWorkbookFilename(body.fileName)
+      const directory = path.resolve(directoryInput)
+      const destination = path.join(directory, fileName)
+      const useExisting = body.useExisting === true
+
+      if (sameLocalPath(destination, settings.workbookPath)) {
+        return { ok: true, changed: false, mode: 'unchanged', workbook: { name: fileName, path: settings.workbookPath } }
+      }
+
+      const configTarget = getConfigTarget()
+      if (!configTarget) {
+        throw new PluginError('CONFIG_UNAVAILABLE', '当前 DSH 环境无法保存词汇表位置，请检查插件配置。', 503)
+      }
+
+      let directoryInfo
+      try {
+        directoryInfo = await stat(directory)
+      } catch {
+        throw new PluginError('INVALID_SAVE_LOCATION', '保存文件夹不存在，请重新选择。', 400)
+      }
+      if (!directoryInfo.isDirectory()) throw new PluginError('INVALID_SAVE_LOCATION', '请选择一个已存在的文件夹。', 400)
+
+      const source = await readWorkbookSnapshot()
+      let existingInfo = null
+      try {
+        existingInfo = await stat(destination)
+      } catch (error) {
+        if (describeFsError(error) !== 'ENOENT') {
+          logWarning('Could not inspect the chosen workbook destination:', error?.message || error)
+          throw new PluginError('WORKBOOK_COPY_FAILED', '无法检查目标文件夹，请确认位置可访问后重试。', 503)
+        }
+      }
+
+      let mode = 'copied'
+      if (existingInfo) {
+        if (!existingInfo.isFile()) {
+          throw new PluginError('WORKBOOK_DESTINATION_INVALID', '目标位置已有同名文件夹，请更换文件名或保存位置。', 409)
+        }
+        if (!useExisting) {
+          throw new PluginError('WORKBOOK_DESTINATION_EXISTS', '目标位置已有同名文件。', 409)
+        }
+        let existingBytes
+        try {
+          existingBytes = await readFile(destination)
+          loadWorkbook(existingBytes)
+        } catch (error) {
+          logWarning('The existing workbook at the chosen destination is unusable:', error?.message || error)
+          throw new PluginError('WORKBOOK_DESTINATION_INVALID', '目标位置已有同名文件，但它不是可用的翻译词汇表，请更换文件名或保存位置。', 409)
+        }
+        mode = 'usedExisting'
+      } else {
+        if (useExisting) {
+          throw new PluginError('WORKBOOK_DESTINATION_MISSING', '目标位置的词汇表已不存在，请重新选择保存位置。', 409)
+        }
+        try {
+          await writeVerifiedNewFile(destination, source.buffer)
+        } catch (error) {
+          if (describeFsError(error) === 'EEXIST') {
+            throw new PluginError('WORKBOOK_DESTINATION_EXISTS', '目标位置已有同名文件。', 409)
+          }
+          logWarning('Could not copy the workbook to the chosen destination:', error?.message || error)
+          throw new PluginError('WORKBOOK_COPY_FAILED', '无法将词汇表复制到所选位置，请确认文件夹可写并且有足够空间。', 503)
+        }
+      }
+
+      try {
+        await configTarget.editor.edit(configTarget.entry, current => ({ ...current, workbook: destination }))
+      } catch (error) {
+        logWarning('Could not persist the workbook save location:', error?.message || error)
+        throw new PluginError('LOCATION_SAVE_FAILED', '无法保存新的词汇表位置。请检查 DSH 插件配置后重试。', 503)
+      }
+      return { ok: true, changed: true, mode, workbook: { name: fileName, path: destination } }
+    })
+  }
+
   async function withClientSignal(response, operation) {
     const controller = new AbortController()
     const abortOnDisconnect = () => { if (!response.writableEnded) controller.abort() }
@@ -1042,6 +1190,15 @@ export function apply(ctx, config = {}, runtime = {}) {
         sendJson(response, 200, await openWorkbookFile())
         return
       }
+      if (pathname === `${API_PREFIX}/workbook-location`) {
+        if (request.method !== 'POST') {
+          response.setHeader('allow', 'POST')
+          throw new PluginError('METHOD_NOT_ALLOWED', '不支持的请求方法。', 405)
+        }
+        const body = await readJsonBody(request)
+        sendJson(response, 200, await saveWorkbookLocation(body))
+        return
+      }
       throw new PluginError('NOT_FOUND', '找不到请求的接口。', 404)
     } catch (error) {
       if (!(error instanceof PluginError) && !(error instanceof WorkbookError)) {
@@ -1062,10 +1219,14 @@ export function apply(ctx, config = {}, runtime = {}) {
     disposed = true
     for (const controller of activeRequests) controller.abort()
     activeRequests.clear()
-    // Let an in-flight translation observe the abort before any uninstall data
-    // removal runs; this also prevents a late workbook save from recreating files.
-    await exclusive.idle()
     if (!cleanupOnUninstall()) return
+    // Reloads can be initiated from a route inside this queue (for example by
+    // the config editor saving a new workbook location). They only need the
+    // synchronous abort above: waiting for idle there would wait for ourselves.
+    // A native uninstall does remove files, so wait until in-flight work has
+    // observed the abort before deleting; this also prevents a late workbook
+    // save from recreating files.
+    await exclusive.idle()
     await removeOwnedPath(settings.defaultStateRoot)
     // A history file explicitly configured outside the default state directory
     // is plugin-generated state too. A user-supplied workbook is left intact.
