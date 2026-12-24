@@ -3,6 +3,235 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
+    // DSH_LINKS_BEGIN
+const linkId='translate-excel'
+const linkNames={'data-space':'资料空间','translate-excel':'翻译与词汇','code-atlas':'代码全貌解读','side-chat':'侧边聊天','video-to-text':'视频转文字','school-mail':'同济邮箱','github-workbench':'GitHub 工作台','project-memory':'记忆与隐私'}
+const linkActions={'data-space':'选择空间保存资料','translate-excel':'翻译正文、字幕与复习生词','code-atlas':'本地阅读代码与调用关系','side-chat':'在当前对话打开讨论草稿','video-to-text':'转写、字幕与课程笔记','school-mail':'收件箱、待办与日程','github-workbench':'仓库、分支与文件','project-memory':'检查共享范围与恢复状态'}
+let linkHub
+function makeLinkHub(){
+  const plugins=new Map(),listeners=new Set()
+  let packet,timer,dialog
+  function broadcast(){for(const fn of listeners)fn()}
+  function clear(){clearTimeout(timer);packet=null;broadcast()}
+  function navigate(id){
+    const go=plugins.get(id)
+    if(!go)throw Error('请先安装并启用'+linkNames[id])
+    go()
+  }
+  function send(source,target,item){
+    if(packet?.busy)throw Error('正在接收上一份资料，请稍后再试')
+    if(!plugins.has(target))throw Error('请先安装并启用'+linkNames[target])
+    if(!item||!item.name||(!item.file&&!item.text?.trim()&&!item.files?.length))throw Error('没有可转交的内容')
+    const bytes=item.file?.size??new Blob([item.text||JSON.stringify(item.files)]).size
+    if(bytes>12*1024*1024)throw Error('一次最多转交 12 MB，请缩小范围')
+    if(!window.confirm([linkNames[source]+' → '+linkNames[target],item.name+' · '+Math.ceil(bytes/1024)+' KB',item.text?.slice(0,180)||'',packet?'将替换尚未接收的内容。':'','仅在当前窗口暂存 2 分钟，目标页确认后才会使用。继续？'].filter(Boolean).join('\n')))return false
+    clear()
+    packet={source,target,item,until:Date.now()+120000}
+    timer=setTimeout(clear,120000)
+    broadcast()
+    try{navigate(target)}catch(e){clear();throw e}
+    return true
+  }
+  function palette(){
+    if(dialog?.open){dialog.close();return}
+    const node=(tag,text,css)=>{const el=document.createElement(tag);if(text)el.textContent=text;el.style.cssText=css||'';return el}
+    dialog=node('dialog','','margin:auto;width:min(440px,92vw);max-height:80vh;border:1px solid var(--dsw-alias-border-l1,#8885);border-radius:17px;padding:18px;background:var(--dsw-alias-bg-base,Canvas);color:var(--dsw-alias-label-primary,CanvasText);box-shadow:0 18px 64px #0003;font:14px/1.5 system-ui')
+    dialog.setAttribute('aria-label','插件工作台')
+    const box=dialog
+    const pending=node('div')
+    function renderPending(){
+      pending.replaceChildren()
+      const p=packet
+      if(!p)return
+      const line=node('div','待接收 · '+linkNames[p.target]+' · '+p.item.name.slice(0,72),'margin:8px 0;font-size:13px;overflow-wrap:anywhere')
+      const resume=node('button','打开目标页','background:transparent;border:0;cursor:pointer;color:inherit')
+      resume.onclick=()=>{box.close();if(packet===p)navigate(p.target)}
+      const discard=node('button','丢弃','background:transparent;border:0;cursor:pointer;color:inherit')
+      discard.onclick=()=>{if(packet===p&&!p.busy)clear()}
+      line.append(resume,discard);pending.append(line)
+    }
+    listeners.add(renderPending)
+    renderPending()
+    box.onclose=()=>{listeners.delete(renderPending);box.remove()}
+    const header=node('div','','display:flex;align-items:center;justify-content:space-between;margin-bottom:12px')
+    const close=node('button','关闭','cursor:pointer;color:inherit;background:transparent;border:0')
+    close.onclick=()=>box.close()
+    header.append(node('strong','插件工作台','font-size:17px'),close)
+    const input=node('input','','box-sizing:border-box;width:100%;padding:10px;border:1px solid var(--dsw-alias-border-l1,#8886);border-radius:9px;background:transparent;color:inherit')
+    input.placeholder='搜索插件或操作'
+    const list=node('div','','margin-top:8px;max-height:52vh;overflow:auto')
+    function render(){
+      list.replaceChildren()
+      for(const [id,name] of Object.entries(linkNames)){
+        const active=plugins.has(id)
+        if(!(id+name+linkActions[id]).toLowerCase().includes(input.value.trim().toLowerCase()))continue
+        const b=node('button','','display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;width:100%;padding:10px;border:0;border-radius:9px;background:transparent;color:inherit;cursor:pointer;font:inherit')
+        b.append(node('span',name),node('span',active?linkActions[id]:'未启用','font-size:12px;opacity:.68'))
+        b.disabled=!active
+        if(!active)b.style.opacity='.45'
+        b.onmouseenter=()=>b.style.background='var(--dsw-alias-bg-layer-2,#8882)'
+        b.onmouseleave=()=>b.style.background='transparent'
+        b.onclick=()=>{box.close();try{navigate(id)}catch(e){window.alert(e.message)}}
+        list.append(b)
+      }
+      if(!list.childElementCount)list.append(node('p','没有匹配的操作'))
+    }
+    input.oninput=render
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)list.querySelector('button:enabled')?.click()}
+    render()
+    box.append(header,input,pending,list,node('small','⌘ / Ctrl + Shift + K　打开工作台　·　Esc 关闭','display:block;opacity:.68;margin-top:12px'))
+    const host=document.querySelector('[data-dsh-workbench]')
+    if(!host){listeners.delete(renderPending);return}
+    host.append(box);box.showModal();input.focus()
+  }
+  const keyboard=e=>{
+    if(e.defaultPrevented||e.repeat||e.isComposing||!(e.metaKey||e.ctrlKey)||!e.shiftKey||e.altKey||e.code!=='KeyK')return
+    e.preventDefault();palette()
+  }
+  return {plugins,listeners,palette,send,clear,peek(id){return packet?.target===id&&packet.until>Date.now()?packet:null},
+    register(id,go){
+      if(!plugins.size)window.addEventListener('keydown',keyboard)
+      plugins.set(id,go);broadcast()
+      return ()=>{
+        if(plugins.get(id)!==go)return
+        plugins.delete(id)
+        if(packet?.target===id||packet?.source===id)clear()
+        if(!plugins.size){window.removeEventListener('keydown',keyboard);dialog?.close()}
+        broadcast()
+      }
+    }}
+}
+function registerLinks(ctx){
+  if(typeof window==='undefined'||typeof window.addEventListener!=='function'||typeof document==='undefined')return
+  linkHub=window[Symbol.for('dsh.local.link.v1')]??=makeLinkHub()
+  ctx.slots.inject('shell.overlay',()=>ctx.slots.register({name:'shell.overlay',id:'workbench-'+linkId,order:190},()=>h('div',{'data-dsh-workbench':linkId,style:{display:'contents'}})))
+  ctx.effect(()=>linkHub.register(linkId,()=>{
+    const layout=ctx.get?.('layout')||ctx.layout
+    if(!layout?.selectPanel)throw Error('当前 DSH 不支持切换面板，请通过左栏打开')
+    layout.selectPanel(linkId==='side-chat'?null:linkId==='code-atlas'?'code-atlas-0b9e4e01':linkId)
+    if(linkId==='side-chat'){
+      const right=ctx.get?.('sidebarRight')
+      if(right?.openTab)setTimeout(()=>right.openTab('side-chat'),160)
+      else window.alert('请在当前主对话的右侧边栏打开「侧边聊天」。')
+    }
+  }),'插件工作台')
+}
+const linkStyle={border:'1px solid var(--dsw-alias-border-l1,#8885)',background:'transparent',borderRadius:7,padding:'5px 9px',color:'inherit',font:'inherit',fontSize:12,cursor:'pointer',margin:2}
+function linkOut(target,label,read){
+  if(!linkHub?.plugins.has(target))return null
+  return h('button',{type:'button',style:linkStyle,onClick:async e=>{
+    const b=e.currentTarget;b.disabled=true
+    try{linkHub.send(linkId,target,await read())}catch(err){window.alert(err.message)}finally{b.disabled=false}
+  }},label)
+}
+function LinkInbox({accept,caption,disabled}){
+  const [,tick]=React.useState(0)
+  const refresh=()=>tick(x=>x+1)
+  const [error,note]=React.useState(''),[busy,setBusy]=React.useState(false)
+  React.useEffect(()=>{if(!linkHub)return;linkHub.listeners.add(refresh);refresh();return ()=>linkHub.listeners.delete(refresh)},[])
+  const p=linkHub?.peek(linkId)
+  React.useEffect(()=>{note('')},[p])
+  if(!p)return null
+  return h('section',{'aria-label':'待接收资料',style:{flexShrink:0,padding:'8px 12px',fontSize:13,overflowWrap:'anywhere',borderBottom:'1px solid var(--dsw-alias-border-l1,#8885)'}},
+    h('strong',null,'来自'+linkNames[p.source]+' · '),p.item.name.slice(0,96),
+    h('button',{type:'button',style:linkStyle,disabled:disabled||busy,onClick:async()=>{
+      if(linkHub.peek(linkId)!==p||p.busy)return
+      p.busy=true;setBusy(true);note('')
+      try{await accept(p.item);if(linkHub.peek(linkId)===p)linkHub.clear()}
+      catch(e){note(e.message)}finally{setBusy(false);p.busy=false}
+    }},caption),h('button',{type:'button',disabled:busy,style:linkStyle,onClick:()=>{if(linkHub.peek(linkId)===p)linkHub.clear()}},'丢弃'),
+    error?h('div',{role:'alert'},error):null)
+}
+// DSH_LINKS_END
+function ResourcePanel(){
+  const [data,show]=React.useState(null),[note,tell]=React.useState(''),[busy,wait]=React.useState(false)
+  const [options,edit]=React.useState({})
+  async function request(body){
+    wait(true)
+    try{
+      const result=await (await fetch('/api/plugin-check/dsh-translate-excel?manage=1',{cache:'no-store',...(body?{method:'POST',headers:{'content-type':'application/json','x-dsh-local':'1'},body:JSON.stringify(body)}:{})})).json()
+      if(!result.ok)throw Error(result.message)
+      show(result);edit(result.settings);tell(result.message||'')
+    }catch(e){tell(e.message)}finally{wait(false)}
+  }
+  const button=(text,body)=>h('button',{type:'button',disabled:busy,style:{cursor:'pointer',border:'1px solid var(--dsw-alias-border-l1)',background:'transparent',color:'inherit',borderRadius:7,padding:'5px 9px',margin:3},onClick:()=>request(body)},text)
+  const line=(title,r)=>h('p',null,title+' · 输入 '+r.input+' / 输出 '+r.output+' / 估算 '+r.estimated+' · 缓存 '+r.hits+' 次')
+  const numeric=(k,label)=>h('label',{key:k,style:{display:'flex',justifyContent:'space-between',marginBlock:6}},label,h('input',{style:{width:100},type:'number',min:0,value:options[k]??0,onChange:e=>edit({...options,[k]:Number(e.target.value)})}))
+  const toggle=(k,label)=>h('label',{style:{display:'block'}},h('input',{type:'checkbox',checked:!!options[k],onChange:e=>edit({...options,[k]:e.target.checked})}),label)
+  const model=['dsh-code-atlas','dsh-school-mail','dsh-translate-excel','dsh-video-to-text'].includes('dsh-translate-excel')
+  return h('details',{onToggle:e=>{if(e.target.open&&!data)request()},style:{fontSize:13,marginBlock:12}},
+    h('summary',{style:{cursor:'pointer',fontWeight:600}},'用量与本机备份'),
+    h('div',{role:'status'},busy?'处理中…':note),
+    data?h('div',null,
+      h('p',null,'DSH 进程内存 '+data.rss+' MB'+(model||'dsh-translate-excel'==='dsh-data-space'?' · 软上限 '+data.memory.mb+' MB':'')),
+      model?h('div',null,h('strong',null,'AI 用量 · tokens / UTC'),
+        data.broken?h('div',{role:'alert'},'用量记录损坏，已暂停新调用'):null,
+        line('今日',data.today),line('本月',data.month),
+        data.last?h('p',null,'上次预计输入 '+data.last.input+' · 输出上限 '+data.last.max+(data.last.blocked?' · 预算不足':' · 合计 '+data.last.spent)):null,
+        h('small',null,'预算按预计输入和最大输出预留。未报告用量时按字符估算。0 表示不限。'),
+        numeric('task','单次任务'),numeric('day','每天'),numeric('month','每月'),
+        toggle('economy','低成本模式 · 每次输出最多 2048'),
+        toggle('cache','本机内存复用相同请求 · 最长 5 分钟')):null,
+      model||'dsh-translate-excel'==='dsh-data-space'?numeric('memory','内存软上限 MB · 0 自动'):null,
+      'dsh-translate-excel'==='dsh-video-to-text'?h('small',null,'设为 1024 MB 或更低启用单任务、单线程模式。'):null,
+      model||'dsh-translate-excel'==='dsh-data-space'?button('保存设置',{action:'settings',settings:options}):null,button('刷新'),
+      data.backups?h('div',null,h('p',null,'每天自动备份 · 保留最近 7 份'),button('立即备份',{action:'backup'}),
+        data.backups.map(id=>h('div',{key:id},new Date(Number(id.slice(0,13))).toLocaleString(),button('校验',{action:'verify',id})))):h('small',null,'不备份 GitHub 账号凭据或仓库源码。')):null)
+}
+function EnvironmentCheck() {
+      const dialog = React.useRef(null)
+      const [report,setReport] = React.useState(null)
+      const [busy,setBusy] = React.useState(false)
+      const zh = typeof document === 'undefined' || (document.documentElement.lang || navigator.language || 'zh').startsWith('zh')
+      const tr = (a,b) => zh ? a : b
+      const title = tr('环境检查','Environment check')
+      const labels = {
+        storage:tr('DSH 数据目录可写','Writable DSH home'), model:tr('模型服务接口','Model service'),
+        sessions:tr('对话服务','Session service'),credentials:tr('凭据服务','Credential service'),
+        platform:tr('自动安装平台支持','Runtime platform support'),engine:tr('记忆引擎','Memory engine'),
+        video:tr('解码和 OCR','Video decoding and OCR'),speech:tr('语音模块路径','Speech module path'),
+        template:tr('Excel 模板','Excel template'),
+      }
+      const fixes = {
+        storage:tr('检查 DSH 数据目录的写入权限。','Check write access to DSH home.'),
+        model:tr('在 DSH 设置中启用模型服务。','Enable model services in DSH.'),
+        sessions:tr('重新打开主对话。','Reopen the main conversation.'),
+        credentials:tr('请在桌面版启用凭据服务。','Enable the desktop credential service.'),
+        reveal:tr('请使用系统文件管理器手动打开路径。','Open the path in a file manager.'),
+        git:tr('安装 Git 并重启 DSH。没有 Git 时可用 tar 下载源码快照。','Install Git and restart DSH. With tar, a source snapshot is still available.'),
+        tar:tr('安装 tar 以使用归档下载。Git 克隆仍可单独使用。','Install tar for archive downloads. Git can clone independently.'),
+        platform:tr('请使用支持的系统和处理器。','Use a supported OS and processor.'),
+        engine:tr('检查独立引擎是否已启用且为 0.8.9，或重新安装内置版。','Check standalone engine 0.8.9 or reinstall the bundled version.'),
+        video:tr('等待自检结束。若失败，在视频页重试安装。','Wait for validation, then retry on the video page if needed.'),
+        speech:tr('检查 DSH 安装包中的 sherpa-onnx-node。','Check sherpa-onnx-node in the DSH installation.'),
+        template:tr('重新安装插件，已有词汇表请保留。','Reinstall the plugin and keep existing workbooks.'),
+      }
+      async function check(){
+        setBusy(true)
+        try {
+          const r=await fetch('/api/plugin-check/dsh-translate-excel',{cache:'no-store',signal:AbortSignal.timeout(7000)})
+          if (!r.ok) throw Error()
+          const data=await r.json()
+          if (!Array.isArray(data.checks)) throw Error()
+          setReport(data)
+        }catch{setReport(false)}finally{setBusy(false)}
+      }
+      const btn={display:'inline-flex',alignItems:'center',justifyContent:'center',gap:6,padding:'6px 10px',border:'1px solid var(--dsw-alias-border-l1)',borderRadius:8,background:'var(--dsw-alias-bg-base)',color:'var(--dsw-alias-label-primary)',font:'inherit',fontSize:13,cursor:'pointer'}
+      const muted={color:'var(--dsw-alias-label-secondary)',fontSize:12,lineHeight:1.65,overflowWrap:'anywhere'}
+      return h(React.Fragment,null,
+        linkHub?h('button',{type:'button',title:'插件工作台','aria-label':'插件工作台',onClick:()=>linkHub.palette(),style:{...btn,padding:6,width:30,height:30,border:0,color:muted.color}},h('svg',{width:17,height:17,viewBox:'0 0 20 20',fill:'none',stroke:'currentColor',strokeWidth:1.5,'aria-hidden':true},...[2,11].flatMap(x=>[2,11].map(y=>h('rect',{key:x+'-'+y,x,y,width:6,height:6,rx:1.5}))))):null,
+        h('button',{type:'button',title,'aria-label':title,'aria-haspopup':'dialog',style:{...btn,width:30,height:30,padding:0,flex:'none',border:0,color:muted.color},onClick:()=>{dialog.current.showModal();void check()}},
+          h('svg',{width:17,height:17,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round','aria-hidden':true},h('circle',{cx:12,cy:12,r:9}),h('path',{d:'M12 11v5M12 7.5v.2'}))),
+        h('dialog',{ref:dialog,'aria-label':title,style:{background:'var(--dsw-alias-bg-base)',color:'var(--dsw-alias-label-primary)',margin:'auto',width:'min(390px,92vw)',maxHeight:'85vh',padding:22,borderRadius:16,border:'1px solid var(--dsw-alias-border-l1)',boxShadow:'0 12px 48px color-mix(in srgb,var(--dsw-alias-label-primary) 13%,transparent)',textAlign:'left',fontSize:14,lineHeight:1.6,overflow:'auto',whiteSpace:'normal'}},
+          h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between'}},h('strong',{style:{fontSize:17}},title),h('button',{type:'button',style:btn,onClick:()=>dialog.current.close()},tr('关闭','Close'))),
+          h('div',{'aria-live':'polite',style:{margin:'12px 0'}},busy?tr('检查中…','Checking…'):report===false?tr('无法读取状态，请重启 DSH 后重试。','Restart DSH and try again.'):report?h(React.Fragment,null,
+            h('p',{style:{...muted,marginBottom:14}},report.id+' '+report.version+' · '+report.system+' '+report.arch+' · Node '+report.node),
+            report.checks.map(item=>h('div',{key:item.label,style:{borderTop:'1px solid var(--dsw-alias-border-l1)',padding:'10px 0'}},
+              h('div',{style:{display:'flex',justifyContent:'space-between',gap:12}},labels[item.label]||item.label,h('span',{style:{color:item.ok?'var(--dsw-alias-state-success-primary)':'var(--dsw-alias-state-warn-primary)'}},item.ok?tr('通过','OK'):tr('待处理','Check'))),
+              !item.ok?h('div',{style:muted},fixes[item.help]):null)),
+            h('p',{style:muted},tr('仅检查本机组件与路径。账号、模型调用和网络连接未测试。','Local components and paths only. Accounts, inference and network access are untested.'))):null),
+          h(ResourcePanel),h('button',{type:'button',disabled:busy,onClick:check,style:btn},tr('重新检查','Check again'))))
+    }
     const { useCallback, useEffect, useMemo, useRef, useState } = React
 
     const API = '/api/translate-excel'
@@ -17,7 +246,7 @@ window.__ModuleLoader__.load({
         rightbarDescription: '中英互译 · AI 校对 · Excel 词汇记录',
         pageTitle: '翻译',
         directionPill: '中 ⇄ EN',
-        subtitle: '仅翻译，不解答 · 自动识别语言 · 词汇入 Excel',
+        subtitle: '自动识别中英文，重点词汇写入 Excel。',
         workbookFallback: '项目词汇表',
         workbookConnected: '已连接',
         workbookError: '读取失败',
@@ -54,9 +283,9 @@ window.__ModuleLoader__.load({
         stateErrorTitle: '暂时无法读取词汇表',
         retry: '重试',
         loadingButton: '连接中',
-        emptyTitle: '发中文译英文，发英文译中文',
-        emptySubtitle: '只翻译原文，不回答也不执行其中的问题。译文会边生成边显示，随后再把重点词汇和短语记入 Excel。',
-        examplesTitle: '点击试试',
+        emptyTitle: '输入原文，开始翻译',
+        emptySubtitle: '支持中英互译。输入问题时仅翻译原文，译文会逐步显示。',
+        examplesTitle: '用示例试译',
         exampleZhLabel: '中文 → English',
         exampleZhText: '量子纠缠是量子信息科学的核心资源。',
         exampleEnLabel: 'English → 中文',
@@ -765,6 +994,46 @@ window.__ModuleLoader__.load({
 @media (prefers-reduced-motion:reduce) {
   .ta-root *, .ta-root *::before, .ta-root *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; }
 }
+
+/* DSH workspace layout. All sizing follows the panel, including rightbar mode. */
+.ta-root {container-type:inline-size;container-name:ta; --gutter:clamp(16px,4cqi,44px);font-size:13px;line-height:1.55}
+.ta-root .ta-header {padding:24px var(--gutter) 14px;border:0}
+.ta-root .ta-header-inner {max-width:1040px;margin-inline:auto;gap:12px;flex-wrap:wrap}
+.ta-root .ta-brand-icon {display:none}
+.ta-root .ta-title-block h1,.ta-root .ta-title-block h2 {font-size:20px;font-weight:600;line-height:28px;margin:0;letter-spacing:0}
+.ta-root .ta-title-block p {font-size:13px;line-height:20px;white-space:normal;margin-top:4px;color:var(--dsw-alias-label-secondary)}
+.ta-root .ta-body-inner {width:100%;max-width:calc(1040px + 2 * var(--gutter));margin-inline:auto;padding:12px var(--gutter) 36px}
+.ta-root .ta-card {border-radius:12px;box-shadow:none;background:var(--dsw-alias-bg-base)}
+.ta-root .ta-btn {font-weight:500;font-size:13px;border-radius:8px;min-height:32px;box-shadow:none}
+.ta-root .ta-input {border-radius:8px;font-size:13px}
+.ta-root :is(summary,button,a,input,textarea,select):focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+.ta-root summary{cursor:pointer;font-weight:500;color:var(--dsw-alias-label-secondary)}
+.ta-root summary:hover{color:var(--dsw-alias-label-primary)}
+@container ta (max-width:600px){
+ .ta-root .ta-header{padding:16px 16px 8px}
+ .ta-root .ta-header-inner{gap:8px;align-items:flex-start}
+ .ta-root .ta-title-block{min-width:min(100%,220px)}
+ .ta-root .ta-title-block h1,.ta-root .ta-title-block h2{font-size:18px}
+ .ta-root .ta-body-inner{padding:10px 16px 24px}
+}
+
+.ta-root .ta-header-inner{padding:0}
+.ta-root .ta-empty{max-width:760px;align-items:flex-start;text-align:left;padding:20px 0}
+.ta-root .ta-empty-art{display:none}
+.ta-root .ta-empty h2{font-size:20px;font-weight:600;line-height:28px}
+.ta-root .ta-empty-copy{margin:6px 0 0;font-size:13px}
+.ta-root .ta-examples{width:100%;margin-top:26px}
+.ta-root .ta-example-grid{gap:14px}
+.ta-root .ta-example{padding:16px;border-radius:12px;box-shadow:none;min-width:0}
+.ta-root .ta-example:hover{transform:none;background:var(--dsw-alias-bg-layer-1)}
+.ta-root .ta-example-text{font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.ta-root .ta-rule-note{justify-content:flex-start;padding:0;font-size:12px}
+.ta-root .ta-composer-inner{max-width:760px}
+.ta-root .ta-composer{border-radius:16px;box-shadow:none;padding:14px}
+.ta-root .ta-workbook{box-shadow:none;border-radius:9px}
+.ta-root .ta-composer-bar,.ta-root .ta-composer-actions{flex-wrap:wrap}
+@container ta (max-width:650px){.ta-root .ta-example-grid{grid-template-columns:1fr}.ta-root .ta-header-actions{width:100%;justify-content:flex-start;flex-wrap:wrap}.ta-root .ta-workbook{min-width:0;max-width:100%}.ta-root .ta-empty{padding:8px 0}.ta-root .ta-key-hint{display:none}.ta-root .ta-composer-actions{gap:6px}.ta-root .ta-composer-wrap{padding:10px 14px}.ta-root .ta-model-picker{min-width:0}}
+
 `
 
     function localizedError(error, t) {
@@ -826,6 +1095,7 @@ window.__ModuleLoader__.load({
         stats: payload.workbook.stats,
         missingPhonetics: payload.workbook.missingPhonetics,
         updatedAt: payload.workbook.updatedAt,
+        recoveryRequired:payload.recoveryRequired,
         maxChars: payload.limits.maxTextChars,
         models: payload.models,
         history: payload.history,
@@ -887,7 +1157,7 @@ window.__ModuleLoader__.load({
           method: 'POST',
           credentials: 'same-origin',
           cache: 'no-store',
-          headers: { accept: 'application/x-ndjson', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+          headers: { accept: 'application/x-ndjson',...(body?.batchId?{'x-dsh-batch':body.batchId}:{}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         })
       } catch (cause) {
@@ -908,6 +1178,7 @@ window.__ModuleLoader__.load({
     function streamTranslation(text, options, onEvent) {
       const settings = options || {}
       const body = { text }
+      body.batchId=settings.batchId;body.terms=settings.terms||''
       if (settings.proofreading) body.proofreading = true
       if (settings.model && settings.model.provider && settings.model.model) body.model = settings.model
       return postNdjson(API + '/translate', body, onEvent)
@@ -1069,7 +1340,7 @@ window.__ModuleLoader__.load({
 
     function ConversationEntry({ entry, lang, t, retry }) {
       const vocabFailed = entry.vocabStatus === 'failed'
-      return h('article', { className: 'ta-exchange' },
+      return h('article', { className: 'ta-exchange',style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,280px),1fr))',gap:14} },
         h(UserMessage, {
           text: entry.input,
           lang: entry.targetLang === 'en' ? 'zh-CN' : 'en',
@@ -1466,7 +1737,7 @@ window.__ModuleLoader__.load({
           return () => window.cancelAnimationFrame(frame)
         }, [historyCount, Boolean(streaming), streamLength, streamPhase, failure])
 
-        const sendText = useCallback(async (rawText) => {
+        const sendText = useCallback(async (rawText,fromBatch=false) => {
           const text = String(rawText || '').trim()
           if (!text || pendingRef.current || retryingRef.current || backfillRef.current) return
           const current = snapshotRef.current
@@ -1475,6 +1746,7 @@ window.__ModuleLoader__.load({
             setFailure({ text, error: { code: 'INPUT_TOO_LONG', message: '' } })
             return
           }
+          if(!fromBatch&&text.length>2000&&!window.confirm('仅原文估计约 '+Math.ceil(text.length*1.3)+' tokens，翻译、校对和词汇提取另计。继续？'))return
           const guessed = detectDirectionForPending(text)
           const modelAtSend = modelRouteRef.current ? { ...modelRouteRef.current } : null
           const proofreadAtSend = Boolean(proofreadRef.current)
@@ -1487,10 +1759,11 @@ window.__ModuleLoader__.load({
           })
           setFailure(null)
           setRetry(previous => ({ ...previous, errorId: null, error: null }))
-          setInput('')
+          if(!fromBatch)setInput('')
+          let translated
           let completed = false
           try {
-            await streamTranslation(text, { proofreading: proofreadAtSend, model: modelAtSend }, (event) => {
+            await streamTranslation(text, { batchId:fromBatch?stop.batchId:null,terms:learning.current.terms,proofreading: proofreadAtSend, model: modelAtSend }, (event) => {
               if (!aliveRef.current) return
               if (event.type === 'start') {
                 setStreaming(previous => previous ? { ...previous, sourceLang: event.sourceLang, targetLang: event.targetLang } : previous)
@@ -1511,6 +1784,7 @@ window.__ModuleLoader__.load({
               } else if (event.type === 'completed') {
                 completed = true
                 const entry = event.entry
+                translated=entry.translation
                 setSnapshot(previous => previous ? {
                   ...previous,
                   stats: entry.stats,
@@ -1527,6 +1801,7 @@ window.__ModuleLoader__.load({
               }
             })
             if (!completed) throw makeRemoteError({ code: 'INVALID_STREAM', message: '' }, 502)
+            return translated
           } catch (error) {
             if (!aliveRef.current) return
             pendingRef.current = false
@@ -1572,6 +1847,7 @@ window.__ModuleLoader__.load({
           if (pendingRef.current || retryingRef.current || backfillRef.current) return
           const current = snapshotRef.current
           if (!current || !(current.missingPhonetics > 0)) return
+          if(current.missingPhonetics>20&&!window.confirm('将分批发送 '+current.missingPhonetics+' 项词汇补全音标，可能产生费用。继续？'))return
           backfillRef.current = true
           setBackfill({ running: true, done: 0, total: current.missingPhonetics, error: null })
           let finished = false
@@ -1789,7 +2065,149 @@ window.__ModuleLoader__.load({
         const showEmpty = Boolean(snapshot) && !loading && !chronological.length && !streaming && !failure
         const retryContext = { ...retry, busy: busy, onRetry: retryEntry }
 
+        const studyBox=useRef(null)
+        const [answer,reveal]=useState(false)
+        const [draft,edit]=useState(''),[progress,status]=useState(''),[output,result]=useState('')
+        const [terms,setTerms]=useState(''),[levels,setLevels]=useState({}),[ready,loaded]=useState(false)
+        const learning=useRef({revision:null,tail:Promise.resolve(),terms:'',levels:{}})
+        const [legacy,offer]=useState(null)
+        function mergeLegacy(){
+          const state=learning.current
+          const merged=[...new Set([state.terms,legacy.terms].join('\n').split(/\r?\n/).filter(x=>x.trim()))].join('\n')
+          if(merged.length>3000){status('合并后超过 3000 字符，旧资料已保留。请先整理现有术语或导出旧记录。');return}
+          const conflicts=Object.keys(legacy.levels).filter(k=>Object.hasOwn(state.levels,k)).length
+          if(!window.confirm('合并旧术语和复习记录？重复术语行将去重，重复复习记录 '+conflicts+' 条以当前版本为准。保存成功后将清理对应浏览器旧键。'))return
+          const next={terms:merged,levels:{...legacy.levels,...state.levels}}
+          setTerms(next.terms);setLevels(next.levels);offer(null)
+          saveStudy(next,legacy)
+        }
+        function saveStudy(patch,old){
+          const state=learning.current
+          Object.assign(state,patch)
+          const value={terms:state.terms,levels:state.levels}
+          state.tail=state.tail.then(async()=>{
+            if(state.blocked)return
+            const r=await requestJson(API+'/learning',{method:'POST',body:JSON.stringify({revision:state.revision,value})})
+            state.revision=r.revision
+            if(old){
+              try{
+                if(localStorage.getItem('ta.terms')===old.rawTerms&&localStorage.getItem('ta.levels')===old.rawLevels){
+                  localStorage.removeItem('ta.terms');localStorage.removeItem('ta.levels')
+                  status('旧学习记录已迁入')
+                }else status('其他窗口修改了旧记录，已保留原件')
+              }catch{status('已保存，浏览器旧记录未清理')}
+            }
+          }).catch(e=>{state.blocked=true;loaded(false);status('未保存 · '+e.message)})
+        }
+        useEffect(()=>{
+          let alive=true
+          requestJson(API+'/learning').then(r=>{
+            if(!alive)return
+            const state=learning.current
+            state.revision=r.revision
+            if(r.value)Object.assign(state,r.value)
+            try{
+              const rawTerms=localStorage.getItem('ta.terms'),rawLevels=localStorage.getItem('ta.levels')
+              const old={rawTerms,rawLevels,terms:rawTerms||'',levels:JSON.parse(rawLevels||'{}')}
+              if(!old.levels||Array.isArray(old.levels)||typeof old.levels!=='object')throw Error()
+              if(old.terms||Object.keys(old.levels).length){
+                if(r.value||old.terms.length>3000)offer(old)
+                else saveStudy({terms:old.terms,levels:old.levels},old)
+              }
+            }catch{status('无法读取浏览器旧学习记录，已保留原件')}
+            setTerms(state.terms);setLevels(state.levels);loaded(true)
+          }).catch(()=>status('学习记录读取失败，已暂停修改'))
+          return ()=>{alive=false}
+        },[])
+        const [running,run]=useState(false),[filename,name]=useState('translation.txt')
+        const stop=useRef(false)
+        const words=new Map()
+        for(const item of chronological)for(const record of item.records||[]){
+          words.set(record.term,{...record,source:item.input})
+        }
+        const cards=[...words.values()].sort((a,b)=>(levels[a.term]?.due||0)-(levels[b.term]?.due||0))
+        function download(value,file){
+          const a=document.createElement('a')
+          a.href=URL.createObjectURL(new Blob([value],{type:'text/plain;charset=utf-8'}))
+          a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+        }
+        async function loadDocument(file){
+          if(!file)return
+          try{
+            if(file.size>12000000)throw Error('文件限 12 MB')
+            const text=/\.(pdf|docx)$/i.test(file.name)?(await requestJson(API+'/document?name='+encodeURIComponent(file.name),{method:'POST',body:file,headers:{'content-type':'application/octet-stream'}})).text:await file.text()
+            if(!text.trim())throw Error('未提取到文字，扫描件需要先做 OCR')
+            edit(text);name(file.name);result('');status('')
+          }catch(e){status(e.message)}
+        }
+        async function batch(){
+          const subtitle=/\.(srt|vtt)$/i.test(filename)
+          const units=draft.replace(/\r/g,'').split(/(\n{2,})/)
+          const tasks=[]
+          const max=snapshot?.maxChars||6000
+          for(const u of units){
+            if(!u.trim()){tasks.push({fixed:u});continue}
+            const match=subtitle?u.match(/^([\s\S]*?-->[^\n]*\n)([\s\S]*)$/):null
+            if(subtitle&&!match){tasks.push({fixed:u});continue}
+            const text=match?match[2]:u
+            for(let i=0;i<text.length;){
+              let end=Math.min(text.length,i+max)
+              if(end<text.length&&/[\uD800-\uDBFF]/.test(text[end-1]))end--
+              tasks.push({prefix:i?'':match?.[1]||'',text:text.slice(i,end)})
+              i=end
+            }
+          }
+          const total=tasks.filter(x=>x.text?.trim()).length
+          if(!total||!window.confirm('将 '+total+' 段正文及术语发送至所选模型，并按当前设置写入词汇表。可能产生费用，继续？'))return
+          run(true);result('');stop.batchId=crypto.randomUUID();stop.current=false
+          let out='',n=0
+          try{
+            for(const x of tasks){
+              if(!aliveRef.current||stop.current){status('已停止');return}
+              if(x.fixed!==undefined){out+=x.fixed;continue}
+              status('正在翻译 '+(++n)+' / '+total)
+              const translated=await sendText(x.text,true)
+              if(!translated){status('第 '+n+' 段失败，已保留完成内容');return}
+              out+=x.prefix+translated
+              result(out)
+            }
+            result(out);status('已完成 '+n+' 段')
+          }finally{run(false)}
+        }
+        const dueCards=cards.filter(c=>(levels[c.term]?.due||0)<=Date.now())
+        const card=dueCards[0]
+        function rate(i){
+          const next={...levels,[card.term]:{label:['生疏','熟悉','掌握'][i],due:Date.now()+[1,3,14][i]*86400000}}
+          setLevels(next);saveStudy({levels:next});reveal(false)
+        }
+        const cmd=(label,onClick)=>h('button',{type:'button',className:'ta-retry-button',onClick},label)
+        const tools=h('details',{ref:studyBox,style:{padding:'8px 16px',maxHeight:'44%',overflow:'auto',flexShrink:0}},
+          h('summary',null,'批量翻译 · 文档与字幕 · 术语与复习'),
+          legacy?h('div',null,'浏览器中还有旧资料 ',cmd('合并旧学习记录',mergeLegacy),cmd('导出旧记录',()=>download(JSON.stringify({terms:legacy.terms,levels:legacy.levels},null,2),'旧学习记录.json'))):null,
+          h('input',{type:'file',accept:'.txt,.md,.docx,.pdf,.srt,.vtt',disabled:running,onChange:e=>loadDocument(e.target.files[0])}),
+          h('textarea',{style:{width:'100%'},rows:3,placeholder:'按空行分段，或选择文件',value:draft,disabled:running,onChange:e=>edit(e.target.value)}),
+          h('textarea',{style:{width:'100%'},placeholder:'术语库，每行一组，例如 workspace = 工作区。翻译时随原文发送。',disabled:!ready,value:terms,maxLength:3000,onChange:e=>{setTerms(e.target.value);saveStudy({terms:e.target.value})}}),
+          running?cmd('本段后停止',()=>{stop.current=true}):cmd('批量翻译',batch),progress,
+          output?linkOut('data-space','保存译文到资料空间',()=>({name:'译文-'+filename.replace(/\.(pdf|docx)$/i,'.txt'),text:output})):null,
+          output?cmd('导出译文',()=>download(output,'translated-'+filename.replace(/\.(docx|pdf)$/i,'.txt'))):null,
+          h('div',null,'最近历史中的词汇 · '+cards.length,cmd('导出 Anki TSV',()=>download(cards.map(r=>[r.term,r.meaning,r.source].map(v=>String(v||'').replace(/[\t\n\r]/g,' ')).join('\t')).join('\n'),'Anki.tsv'))),
+          ready&&cards.length?h('section',{style:{padding:10,marginBlock:8,border:'1px solid var(--dsw-alias-border-l1)',borderRadius:10}},
+            h('strong',null,'今日自测 · '+dueCards.length+' 词待复习'),
+            card?h('div',null,h('p',null,card.term),answer?h(React.Fragment,null,h('p',null,card.meaning),h('p',null,card.source),
+              ...['生疏 · 1 天','熟悉 · 3 天','掌握 · 14 天'].map((label,i)=>h('button',{key:i,type:'button',className:'ta-retry-button',onClick:()=>rate(i)},label))):cmd('显示释义与原句',()=>reveal(true))):h('p',null,'已完成本轮复习')):null,
+          cards.map(r=>h('details',{key:r.term},h('summary',null,r.term+' × '+r.after+' · '+(levels[r.term]?.label||'未复习')+((levels[r.term]?.due||0)<=Date.now()?' · 待复习':'')),r.meaning,h('p',null,r.source),
+            ...['生疏','熟悉','掌握'].map((label,i)=>h('button',{key:i,disabled:!ready,onClick:()=>{
+              const next={...levels,[r.term]:{label,due:Date.now()+[1,3,14][i]*86400000}}
+              setLevels(next);saveStudy({levels:next})
+            }},label)))))
         return h('section', { className: 'ta-root', 'aria-labelledby': 'ta-page-title' },
+          h(LinkInbox,{caption:'载入批量翻译',disabled:running||busy,accept:item=>{
+            if((draft||output)&&!window.confirm('替换当前批量原文与结果？'))throw Error('已保留原稿')
+            edit(item.text);name(item.name);result('');status('已载入，请核对后开始翻译')
+            studyBox.current.open=true
+          }}),tools,
+          chronological.some(x=>x.historyUnsaved)?h('p',{role:'alert'},'本次历史未保存，请先复制译文，再检查磁盘与历史文件。'):null,
+          snapshot?.recoveryRequired||chronological.some(x=>x.historyPending)?h('p',{role:'alert'},'Excel 已有待核对的写入。请保留历史文件和 .pending 日志，检查磁盘、历史及工作簿后刷新。'):null,
           h('style', null, CSS),
           h('header', { className: 'ta-header' },
             h('div', { className: 'ta-header-inner' },
@@ -1800,7 +2218,7 @@ window.__ModuleLoader__.load({
                     h('h1', { id: 'ta-page-title' }, t('pageTitle')),
                     h('span', { className: 'ta-direction-pill' }, t('directionPill'))),
                   h('p', { className: 'ta-subtitle' }, t('subtitle')))),
-              h('div', { className: 'ta-header-actions' },
+              h('div', { className: 'ta-header-actions' }, h(EnvironmentCheck),
                 h(WorkbookStatus, {
                   snapshot, loading, error: loadError, refreshing, busy, backfill, opening: openingWorkbook, t, lang,
                   onRefresh: () => { refresh(false) }, onBackfill: backfillMissing, onOpen: openWorkbook,
@@ -1907,6 +2325,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale', 'sidebarRightTabs'],
       apply(ctx) {
+        registerLinks(ctx)
         ctx.effect(() => {
           const stopZh = ctx.locale.register(NS, 'zh', STRINGS.zh)
           const stopEn = ctx.locale.register(NS, 'en', STRINGS.en)

@@ -241,11 +241,14 @@ async function harness(t, {
     }
   }
   apply(ctx, currentConfig, runtime)
-  assert.equal(routes.length, 1)
-  assert.equal(routes[0].kind, 'prefix')
-  assert.equal(routes[0].path, API)
+  assert.equal(routes.length, 2)
   assert.equal(routes[0].auth, 'required')
-  const handler = (...args) => routes[0].handler(...args)
+  assert.equal(routes[0].kind, 'exact')
+  assert.equal(routes[0].path, '/api/plugin-check/dsh-translate-excel')
+  assert.equal(routes[1].kind, 'prefix')
+  assert.equal(routes[1].path, API)
+  assert.equal(routes[1].auth, 'required')
+  const handler = (...args) => routes[1].handler(...args)
   let closed = false
   const h = {
     directory, workbook, historyFile, routes, cleanup, queue, calls, streams, opened, configEdits, ctx, handler,
@@ -1016,26 +1019,32 @@ test('unloading aborts an active model call and rejects queued work before commi
   const original = await readFile(h.workbook)
   let started
   const streamStarted = new Promise(resolve => { started = resolve })
-  h.enqueue(async ({ signal }) => {
+  const waitForAbort = async ({ signal }) => {
     started()
     await new Promise(resolve => {
       if (signal.aborted) { resolve(); return }
       signal.addEventListener('abort', resolve, { once: true })
     })
     return []
-  })
+  }
+  h.enqueue(waitForAbort, waitForAbort)
   const first = h.translate('你好，第一句。')
   await streamStarted
   const second = h.translate('你好，第二句。')
-  await new Promise(resolve => setTimeout(resolve, 20))
-  assert.equal(h.calls.length, 1, 'the second request is still waiting in the queue')
+  const third = h.translate('你好，第三句。')
+  for (let i = 0; i < 200 && h.calls.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal((await h.state()).status, 200)
+  assert.equal((await h.saveLocation({ directory: h.directory, fileName: 'new.xlsx' })).status, 409)
+  assert.equal(h.calls.length, 2, 'the third request is still waiting in the queue')
   h.close()
-  const [firstResult, secondResult] = await Promise.all([first, second])
+  const [firstResult, secondResult, thirdResult] = await Promise.all([first, second, third])
   assert.equal(firstResult.status, 200)
   assert.equal(firstResult.error.code, 'PLUGIN_DISPOSED')
-  assert.equal(secondResult.status, 503)
+  assert.equal(secondResult.status, 200)
+  assert.equal(thirdResult.status, 503)
+  assert.equal(thirdResult.error.code, 'PLUGIN_DISPOSED')
   assert.equal(secondResult.error.code, 'PLUGIN_DISPOSED')
-  assert.equal(h.calls.length, 1, 'queued work never starts the model after unload')
+  assert.equal(h.calls.length, 2, 'queued work never starts the model after unload')
   assert.deepEqual(await readFile(h.workbook), original)
   await assert.rejects(readFile(h.historyFile, 'utf8'), error => error.code === 'ENOENT')
 })
@@ -1135,4 +1144,66 @@ test('history is capped to the configured limit', async t => {
   const state = await h.state()
   assert.equal(state.json.history.length, 5)
   assert.equal(state.json.history[0].input, '你好世界5。')
+})
+
+test('parallel model results merge against the latest workbook', async t => {
+  const h = await harness(t)
+  t.after(() => h.close())
+  const vocab = vocabJson([{ term: 'quantum', phonetic: '/ˈkwɑntəm/', meaning: '量子' }], [])
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const model = async () => {
+    if (h.calls.length === 2) release()
+    await gate
+    return 'Quantum systems.'
+  }
+  h.enqueue(model, model, vocab, vocab)
+  const results = await Promise.all([h.translate('量子系统。'), h.translate('量子体系。')])
+  for (const res of results) assert.ok(res.entry?.records.length, JSON.stringify(res.entry || res.error))
+  const records = results.map(result => result.entry.records[0]).sort((a,b) => a.after - b.after)
+  assert.equal(records[0].after, records[1].before)
+  assert.equal(JSON.parse(await readFile(h.historyFile, 'utf8')).entries.length, 2)
+})
+
+test('slow vocabulary retry releases workbook queue and preserves intervening history', {timeout:5000},async t=>{
+ const h=await harness(t)
+ t.after(()=>h.close())
+ h.enqueue('Quantum entanglement stays robust.')
+ h.enqueue('bad');h.enqueue('bad')
+ const {entry}=await h.translate('量子纠缠仍然稳健。')
+ assert.equal(entry.vocabStatus,'failed')
+ let ready,release
+ const waiting=new Promise(resolve=>{ready=resolve})
+ const gate=new Promise(resolve=>{release=resolve})
+ h.enqueue(async()=>{ready();await gate;return vocabJson([{term:'quantum',meaning:'量子',phonetic:'/kw/'}])})
+ const retry=h.retry(entry.id)
+ await waiting
+ h.enqueue('Science is useful.')
+ h.enqueue(vocabJson([{term:'science',meaning:'科学',phonetic:'/s/'}]))
+ const second=await h.translate('科学很有用。')
+ release()
+ assert.equal((await retry).json.entry.vocabStatus,'saved')
+ const history=(await h.state()).json.history
+ assert.ok(history.some(x=>x.id===second.entry.id))
+ assert.ok(history.some(x=>x.id===entry.id&&x.vocabStatus==='saved'))
+})
+
+test('recover committed workbook after history failure once, block divergent workbook',async t=>{
+ const {workbookJournal}=await import('../lib/journal.js')
+ const {sha256Hex}=await import('../lib/workbook-io.js')
+ const h=await harness(t)
+ t.after(()=>h.close())
+ const opt={historyFile:h.historyFile,workbookPath:h.workbook,historyLimit:5}
+ let rows=[]
+ const load=()=>rows.slice()
+ const first=workbookJournal(opt,load,()=>{throw Error('full')})
+ const hash=sha256Hex(await readFile(h.workbook))
+ const saved=await first.commit(hash,Buffer.from('next'),{id:'a'})
+ assert.equal(saved.historyPending,true)
+ const second=workbookJournal(opt,load,x=>{rows=x})
+ await writeFile(h.workbook,'changed')
+ await assert.rejects(second.recover(),{code:'RECOVERY_REQUIRED'})
+ await writeFile(h.workbook,'next')
+ await second.recover();await second.recover()
+ assert.deepEqual(rows,[{id:'a'}])
 })

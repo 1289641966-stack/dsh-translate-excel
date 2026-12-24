@@ -232,3 +232,12 @@ test('English input extracts from the original English while Chinese input extra
   assert.equal(prepareProposals(zhSuggestions, zhDirection, '新方法。', zhTranslation).length, 1)
   assert.equal(prepareProposals(zhSuggestions, zhDirection, '新方法。', 'No matching English token.').length, 0)
 })
+
+test('extract PDF and Word text offline',async()=>{
+ const {extractDocument}=await import('../lib/documents.js')
+ const fs=await import('node:fs/promises')
+ for(const [name,text] of [['demo.docx','Example 文档'],['demo.pdf','DSH PDF sample']]){
+   const value=await extractDocument(name,await fs.readFile(new URL(name,import.meta.url)))
+   if(!value.includes(text))throw Error('missing document content')
+ }
+})
