@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-translate-excel",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "private": true,
   "description": "Chinese–English translation with AI proofreading, Excel vocabulary recording, workbook opening, and a selectable save location.",
   "license": "MIT",
